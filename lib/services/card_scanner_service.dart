@@ -38,30 +38,16 @@ class CardScannerService {
 
   /// Clean and extract likely card name from OCR text
   String extractCardName(String ocrText) {
-    // Split text into lines
-    final lines = ocrText.split('\n');
+    // Return the second non-empty line from the OCR text when available.
+    final nonEmpty = ocrText
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
 
-    // Pokemon card names are typically at the top
-    // Remove common words and numbers
-    for (var line in lines) {
-      line = line.trim();
-      // Skip empty lines and lines with only numbers
-      if (line.isEmpty || RegExp(r'^\d+$').hasMatch(line)) continue;
-
-      // Skip common card text
-      if (line.toLowerCase().contains('hp') ||
-          line.toLowerCase().contains('pokemon') ||
-          line.toLowerCase().contains('lv.')) {
-        continue;
-      }
-
-      // First substantial line is likely the card name
-      if (line.length > 2) {
-        return line;
-      }
-    }
-
-    return ocrText.split('\n').first.trim();
+    if (nonEmpty.length >= 2) return nonEmpty[1];
+    if (nonEmpty.isNotEmpty) return nonEmpty[0];
+    return '';
   }
 
   /// Process scanned card image
