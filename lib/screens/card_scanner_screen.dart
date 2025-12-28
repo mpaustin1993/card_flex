@@ -194,16 +194,17 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
+                        const SizedBox(height: 8),
                         Text(
-                          'HP: ${_scannedCard!['hp'] ?? 'Unknown'}',
+                          'Illustrator: ${_scannedCard!['illustrator'] ?? 'Unknown'}',
                           style: TextStyle(color: Colors.grey[700]),
                         ),
                         Text(
-                          'Rarity: ${_scannedCard!['rarity'] ?? 'Unknown'}',
+                          'Copyright: ${_scannedCard!['copyright'] ?? 'Unknown'}',
                           style: TextStyle(color: Colors.grey[700]),
                         ),
                         Text(
-                          'Number: ${_scannedCard!['number'] ?? 'Unknown'}',
+                          'Last line: ${_scannedCard!['lastLine'] ?? 'Unknown'}',
                           style: TextStyle(color: Colors.grey[700]),
                         ),
                         const SizedBox(height: 8),
