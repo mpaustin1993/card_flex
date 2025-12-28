@@ -8,6 +8,7 @@ class FirestoreService {
   /// Add a card to user's collection
   Future<void> addCardToCollection(Map<String, dynamic> cardData) async {
     final userId = _auth.currentUser?.uid;
+    print('DEBUG Firestore addCardToCollection currentUser uid: $userId');
     if (userId == null) throw Exception('User not authenticated');
 
     final cardId = cardData['id'] as String;
@@ -52,6 +53,7 @@ class FirestoreService {
   /// Get user's card collection
   Stream<QuerySnapshot> getUserCards() {
     final userId = _auth.currentUser?.uid;
+    print('DEBUG Firestore getUserCards currentUser uid: $userId');
     if (userId == null) throw Exception('User not authenticated');
 
     return _firestore
@@ -73,6 +75,54 @@ class FirestoreService {
         .collection('cards')
         .doc(cardId)
         .get();
+  }
+
+  /// Query the `expansions` collection for a document matching
+  /// the provided `releaseYear` and `expansionAmount`.
+  /// Returns the first matching document or `null` if none found.
+  Future<DocumentSnapshot?> getExpansionByYearAndAmount(
+      int releaseYear, int expansionAmount) async {
+    // Query by expansion size first (indexed). Firestore doesn't support
+    // substring matching on fields, so fetch candidates and check
+    // `released_at` locally for flexibility (int, String, Timestamp, List).
+    final query = await _firestore
+        .collection('expansions')
+        .where('cards_total', isEqualTo: expansionAmount)
+        .get();
+
+    for (final doc in query.docs) {
+      final data = doc.data() as Map<String, dynamic>;
+      final releasedAt = data['released_at'];
+
+      if (releasedAt == null) continue;
+
+      // Numeric year stored as int
+      if (releasedAt is int) {
+        if (releasedAt == releaseYear) return doc;
+        continue;
+      }
+
+      // Firestore Timestamp
+      if (releasedAt is Timestamp) {
+        if (releasedAt.toDate().year == releaseYear) return doc;
+        continue;
+      }
+
+      // String that may contain the year (e.g. "May 1999")
+      if (releasedAt is String) {
+        if (releasedAt.contains(releaseYear.toString())) return doc;
+        continue;
+      }
+
+      // Lists/arrays (e.g., ['1999', 1999])
+      if (releasedAt is List) {
+        if (releasedAt.contains(releaseYear)) return doc;
+        if (releasedAt.any((e) => e.toString().contains(releaseYear.toString()))) return doc;
+        continue;
+      }
+    }
+
+    return null;
   }
 
   /// Remove card from collection

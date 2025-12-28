@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:card_flex/services/firestore_service.dart';
 
 class CardScannerService {
   final TextRecognizer _textRecognizer = TextRecognizer();
@@ -105,6 +106,25 @@ class CardScannerService {
         'expansionAmount': expansionAmount,
         'rawText': ocrText,
       };
+
+        // If we have both a release year and expansion amount, try to look up
+        // the matching expansion document and attach it to the result.
+        if (releaseYear != null && expansionAmount != null) {
+          final ry = int.tryParse(releaseYear);
+          final ea = int.tryParse(expansionAmount);
+          if (ry != null && ea != null) {
+            final firestore = FirestoreService();
+            final doc = await firestore.getExpansionByYearAndAmount(ry, ea);
+            if (doc != null) {
+              final data = doc.data() as Map<String, dynamic>?;
+              result['expansion'] = {'id': doc.id, 'data': data};
+              print('DEBUG Expansion found id=${doc.id} data=$data');
+            } else {
+              print('DEBUG No expansion found for $ry / $ea');
+              result['expansion'] = null;
+            }
+          }
+        }
 
       return result;
     } catch (e) {

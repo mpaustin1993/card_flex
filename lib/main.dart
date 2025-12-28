@@ -11,6 +11,9 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  FirebaseAuth.instance.authStateChanges().listen((user) {
+    print('DEBUG authStateChanges uid=${user?.uid}');
+  });
   runApp(const MyApp());
 }
 
