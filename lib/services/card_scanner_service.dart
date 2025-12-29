@@ -51,6 +51,54 @@ class CardScannerService {
     return '';
   }
 
+  // Helpers to break out parsing logic from `processCardImage`.
+  List<String> _parseNonEmptyLines(String ocrText) {
+    return ocrText
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
+  }
+
+  String? _extractReleaseYearFromLines(List<String> lines) {
+    String? releaseYear;
+    final yearReg = RegExp(r"(19|20)\\d{2}");
+    for (var line in lines) {
+      for (final ym in yearReg.allMatches(line)) {
+        final y = int.tryParse(ym.group(0) ?? '0');
+        if (y != null && y >= 1999) {
+          releaseYear = y.toString();
+          break;
+        }
+      }
+      if (releaseYear != null) break;
+    }
+    return releaseYear;
+  }
+
+  String? _extractExpansionAmountFromLines(List<String> lines) {
+    String? expansionAmount;
+    final fracReg = RegExp(r"(\\d{1,4})/(\\d{1,4})");
+    for (var line in lines) {
+      final fm = fracReg.firstMatch(line);
+      if (fm != null && fm.groupCount >= 2) {
+        expansionAmount = fm.group(2);
+        break;
+      }
+    }
+    return expansionAmount;
+  }
+
+  Future<Map<String, dynamic>?> _lookupExpansion(int ry, int ea) async {
+    final firestore = FirestoreService();
+    final doc = await firestore.getExpansionByYearAndAmount(ry, ea);
+    if (doc != null) {
+      final data = doc.data() as Map<String, dynamic>?;
+      return {'id': doc.id, 'data': data};
+    }
+    return null;
+  }
+
   /// Process scanned card image
   Future<Map<String, dynamic>?> processCardImage(String imagePath) async {
     try {
@@ -62,43 +110,10 @@ class CardScannerService {
       final cardName = extractCardName(ocrText);
       print('Extracted card name: $cardName');
 
-      // Extract the specific lines requested:
-      // - line 2 (second non-empty line) -> name (already extracted)
-      // - line starting with 'Illus' -> illustrator
-      // - line containing copyright symbol or 'Copyright' -> copyright
-      // - last non-empty line -> lastLine
-      final nonEmpty = ocrText
-          .split('\n')
-          .map((l) => l.trim())
-          .where((l) => l.isNotEmpty)
-          .toList();
-
-      // No illustrator/copyright/lastLine extraction — keep only needed fields
-
-      // Extract first year >= 1999 from OCR lines (check all matches per line)
-      String? releaseYear;
-      final yearReg = RegExp(r"(19|20)\d{2}");
-      for (var line in nonEmpty) {
-        for (final ym in yearReg.allMatches(line)) {
-          final y = int.tryParse(ym.group(0) ?? '0');
-          if (y != null && y >= 1999) {
-            releaseYear = y.toString();
-            break;
-          }
-        }
-        if (releaseYear != null) break;
-      }
-
-      // Extract expansionAmount from a fraction like "123/167" -> "167"
-      String? expansionAmount;
-      final fracReg = RegExp(r"(\d{1,4})/(\d{1,4})");
-      for (var line in nonEmpty) {
-        final fm = fracReg.firstMatch(line);
-        if (fm != null && fm.groupCount >= 2) {
-          expansionAmount = fm.group(2);
-          break;
-        }
-      }
+      // Parse and extract details from OCR text using helpers
+      final nonEmpty = _parseNonEmptyLines(ocrText);
+      final releaseYear = _extractReleaseYearFromLines(nonEmpty);
+      final expansionAmount = _extractExpansionAmountFromLines(nonEmpty);
 
       final result = <String, dynamic>{
         'name': cardName,
@@ -113,12 +128,10 @@ class CardScannerService {
           final ry = int.tryParse(releaseYear);
           final ea = int.tryParse(expansionAmount);
           if (ry != null && ea != null) {
-            final firestore = FirestoreService();
-            final doc = await firestore.getExpansionByYearAndAmount(ry, ea);
-            if (doc != null) {
-              final data = doc.data() as Map<String, dynamic>?;
-              result['expansion'] = {'id': doc.id, 'data': data};
-              print('DEBUG Expansion found id=${doc.id} data=$data');
+            final expansion = await _lookupExpansion(ry, ea);
+            if (expansion != null) {
+              result['expansion'] = expansion;
+              print('DEBUG Expansion found id=${expansion['id']} data=${expansion['data']}');
             } else {
               print('DEBUG No expansion found for $ry / $ea');
               result['expansion'] = null;
