@@ -85,10 +85,19 @@ class FirestoreService {
     // Query by expansion size first (indexed). Firestore doesn't support
     // substring matching on fields, so fetch candidates and check
     // `released_at` locally for flexibility (int, String, Timestamp, List).
-    final query = await _firestore
-        .collection('expansions')
-        .where('cards_total', isEqualTo: expansionAmount)
-        .get();
+      // First try matching by printed total (more specific), then fall back
+      // to the total cards field if no results.
+      var query = await _firestore
+          .collection('expansions')
+          .where('cards_printed_total', isEqualTo: expansionAmount)
+          .get();
+
+      if (query.docs.isEmpty) {
+        query = await _firestore
+            .collection('expansions')
+            .where('cards_total', isEqualTo: expansionAmount)
+            .get();
+      }
 
     for (final doc in query.docs) {
       final data = doc.data() as Map<String, dynamic>;

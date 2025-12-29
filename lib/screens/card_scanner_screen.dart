@@ -186,6 +186,29 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // If Cardmarket returned matches, prefer showing their image (png)
+                        if (_scannedCard!['cardmarketCards'] != null) ...[
+                          (() {
+                            final cm = _scannedCard!['cardmarketCards'];
+                            try {
+                              final first = (cm['data'] as List).isNotEmpty ? (cm['data'] as List)[0] : null;
+                              final imageUrl = first != null ? first['image'] as String? : null;
+                              if (imageUrl != null && imageUrl.isNotEmpty) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12.0),
+                                  child: Image.network(
+                                    imageUrl,
+                                    height: 160,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                                  ),
+                                );
+                              }
+                            } catch (_) {}
+                            return const SizedBox.shrink();
+                          })(),
+                        ],
+
                         Text(
                           _scannedCard!['name'] ?? 'Unknown',
                           style: const TextStyle(
@@ -194,15 +217,39 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Release year: ${_scannedCard!['releaseYear'] ?? 'Unknown'}',
-                          style: TextStyle(color: Colors.grey[700]),
-                        ),
-                        Text(
-                          'Expansion amount: ${_scannedCard!['expansionAmount'] ?? 'Unknown'}',
-                          style: TextStyle(color: Colors.grey[700]),
-                        ),
+
+                        // Cardmarket-provided metadata (rarity + USD market price)
+                        if (_scannedCard!['cardmarketCards'] != null) ...[
+                          (() {
+                            final cm = _scannedCard!['cardmarketCards'];
+                            try {
+                              final first = (cm['data'] as List).isNotEmpty ? (cm['data'] as List)[0] as Map<String, dynamic> : null;
+                              final rarity = first != null ? (first['rarity']?.toString() ?? '') : '';
+                              final usdPrice = first != null ? (first['prices']?['tcg_player']?['market_price']?.toString() ?? '') : '';
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (rarity.isNotEmpty)
+                                    Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[700])),
+                                  if (usdPrice.isNotEmpty)
+                                    Text('USD market price: \$${usdPrice}', style: TextStyle(color: Colors.grey[700])),
+                                ],
+                              );
+                            } catch (_) {
+                              return const SizedBox.shrink();
+                            }
+                          })(),
+                        ] else ...[
+                          Text(
+                            'Release year: ${_scannedCard!['releaseYear'] ?? 'Unknown'}',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                          Text(
+                            'Expansion amount: ${_scannedCard!['expansionAmount'] ?? 'Unknown'}',
+                            style: TextStyle(color: Colors.grey[700]),
+                          ),
+                        ],
+
                         const SizedBox(height: 8),
                         ExpansionTile(
                           title: const Text('Raw OCR Text'),
