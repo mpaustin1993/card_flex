@@ -216,14 +216,39 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                             try {
                               final first = (cm['data'] as List).isNotEmpty ? (cm['data'] as List)[0] as Map<String, dynamic> : null;
                               final rarity = first != null ? (first['rarity']?.toString() ?? '') : '';
-                              final usdPrice = first != null ? (first['prices']?['tcg_player']?['market_price']?.toString() ?? '') : '';
+                              // Extract series and expansion names
+                              String? seriesName;
+                              String? expansionName;
+                              try {
+                                seriesName = first?['episode']?['series']?['name'] as String?;
+                                seriesName ??= first?['series']?['name'] as String?;
+                                expansionName = first?['episode']?['name'] as String?;
+                                expansionName ??= first?['set']?['name'] as String?;
+                              } catch (_) {
+                                seriesName = null;
+                                expansionName = null;
+                              }
+
+                              double? usd;
+                              try {
+                                final mp = first?['prices']?['tcg_player']?['market_price'];
+                                if (mp is num) usd = mp.toDouble();
+                                else if (mp is String) usd = double.tryParse(mp);
+                              } catch (_) {
+                                usd = null;
+                              }
+
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (seriesName != null && seriesName.isNotEmpty)
+                                    Text(seriesName, style: TextStyle(color: Colors.grey[800], fontWeight: FontWeight.w600)),
+                                  if (expansionName != null && expansionName.isNotEmpty)
+                                    Text(expansionName, style: TextStyle(color: Colors.grey[700])),
                                   if (rarity.isNotEmpty)
                                     Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[700])),
-                                  if (usdPrice.isNotEmpty)
-                                    Text('USD market price: \$${usdPrice}', style: TextStyle(color: Colors.grey[700])),
+                                  if (usd != null)
+                                    Text('Market Price: \$${usd.toStringAsFixed(2)}', style: TextStyle(color: Colors.grey[700])),
                                 ],
                               );
                             } catch (_) {
