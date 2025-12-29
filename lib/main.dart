@@ -184,7 +184,7 @@ class _MyHomePageState extends State<MyHomePage> {
             padding: const EdgeInsets.all(16),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              childAspectRatio: 0.55,
+              childAspectRatio: 0.58,
               crossAxisSpacing: 16,
               mainAxisSpacing: 16,
             ),
@@ -284,7 +284,7 @@ class _MyHomePageState extends State<MyHomePage> {
                       ],
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(6.0, 4.0, 6.0, 4.0),
+                      padding: const EdgeInsets.fromLTRB(8.0, 4.0, 8.0, 8.0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -293,6 +293,16 @@ class _MyHomePageState extends State<MyHomePage> {
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            card['set'] ?? 'Set Unknown',
+                            style: TextStyle(
+                              fontWeight: FontWeight.normal,
+                              fontSize: 10,
+                              color: Colors.grey[600],
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
