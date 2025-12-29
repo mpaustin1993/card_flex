@@ -48,12 +48,16 @@ class CardScannerService {
   }
 
   /// Clean and extract likely card name from OCR text
-  String extractCardName(String ocrText) {
+  static String extractCardNameFromText(String ocrText) {
     // Heuristic extraction:
     // - Split into non-empty lines
     // - Skip lines that are clearly headers/labels (STAGE, Evolves from, HP, Illus, etc.)
     // - Return the first short alphabetic-ish line (typical card name like "Beedrill")
-    final nonEmpty = _parseNonEmptyLines(ocrText);
+    final nonEmpty = ocrText
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
 
     final skipKeywords = RegExp(r"\b(stage|evolves|evolves from|hp|illus|put|attack|attacks|retreat|weakness|resistance|pokemon|pokémon|lv\.|#|copyright|©)\b",
         caseSensitive: false);
@@ -64,6 +68,10 @@ class CardScannerService {
       if (line.length > 40) continue; // likely descriptive
       if (skipKeywords.hasMatch(line)) continue;
       final trimmed = line.trim();
+
+      // Skip lines that are ALL UPPERCASE — often headers or labels (e.g. "HEADER", "STAGE 1")
+      if (trimmed.toUpperCase() == trimmed && trimmed.contains(RegExp(r'[A-Z]'))) continue;
+
       if (namePattern.hasMatch(trimmed)) return trimmed;
     }
 
@@ -72,6 +80,9 @@ class CardScannerService {
     if (nonEmpty.isNotEmpty) return nonEmpty[0];
     return '';
   }
+
+  // Instance wrapper for backwards compatibility
+  String extractCardName(String ocrText) => CardScannerService.extractCardNameFromText(ocrText);
 
   // Helpers to break out parsing logic from `processCardImage`.
   List<String> _parseNonEmptyLines(String ocrText) {

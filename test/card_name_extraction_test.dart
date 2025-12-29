@@ -2,8 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:card_flex/services/card_scanner_service.dart';
 
 void main() {
-  final service = CardScannerService();
-
   test('Extracts Beedrill from full OCR text', () {
     const ocr = '''STAGE 2-
 Evolves from Kakuna
@@ -31,7 +29,7 @@ retreat cost
 A
 weakness''';
 
-    final name = service.extractCardName(ocr);
+    final name = CardScannerService.extractCardNameFromText(ocr);
     expect(name, 'Beedrill');
   });
 
@@ -41,7 +39,7 @@ Pidgeotto
 Evolves from Pidgey
 50 HP
 ...''';
-    final name = service.extractCardName(ocr);
+    final name = CardScannerService.extractCardNameFromText(ocr);
     expect(name, 'Pidgeotto');
   });
 
@@ -51,7 +49,7 @@ HEADER
 Lugia
 Some other text
 ''';
-    final name = service.extractCardName(ocr);
+    final name = CardScannerService.extractCardNameFromText(ocr);
     expect(name, 'Lugia');
   });
 }
