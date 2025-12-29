@@ -157,18 +157,6 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                 ),
               ),
             ] else ...[
-              Card(
-                elevation: 4,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.file(
-                    _selectedImage!,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              
               if (_isProcessing) ...[
                 const Center(
                   child: Column(
@@ -196,11 +184,14 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                               if (imageUrl != null && imageUrl.isNotEmpty) {
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 12.0),
-                                  child: Image.network(
-                                    imageUrl,
-                                    height: 160,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    height: 320,
+                                    child: Image.network(
+                                      imageUrl,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                                    ),
                                   ),
                                 );
                               }
@@ -239,27 +230,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                               return const SizedBox.shrink();
                             }
                           })(),
-                        ] else ...[
-                          Text(
-                            'Release year: ${_scannedCard!['releaseYear'] ?? 'Unknown'}',
-                            style: TextStyle(color: Colors.grey[700]),
-                          ),
-                          Text(
-                            'Expansion amount: ${_scannedCard!['expansionAmount'] ?? 'Unknown'}',
-                            style: TextStyle(color: Colors.grey[700]),
-                          ),
                         ],
-
-                        const SizedBox(height: 8),
-                        ExpansionTile(
-                          title: const Text('Raw OCR Text'),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(8.0),
-                              child: Text(_scannedCard!['rawText'] ?? ''),
-                            ),
-                          ],
-                        ),
                       ],
                     ),
                   ),
