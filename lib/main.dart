@@ -90,6 +90,16 @@ class MyHomePage extends StatefulWidget {
 
 class _MyHomePageState extends State<MyHomePage> {
   final FirestoreService _firestoreService = FirestoreService();
+  CardmarketClient? _cardmarketClient;
+
+  @override
+  void initState() {
+    super.initState();
+    final dotKey = dotenv.env['RAPIDAPI_KEY'];
+    const defineKey = String.fromEnvironment('RAPIDAPI_KEY');
+    final key = (dotKey != null && dotKey.isNotEmpty) ? dotKey : (defineKey.isNotEmpty ? defineKey : null);
+    _cardmarketClient = key != null ? CardmarketClient(apiKey: key) : null;
+  }
 
   Future<void> _navigateToScanner() async {
     final result = await Navigator.push(
@@ -237,7 +247,120 @@ class _MyHomePageState extends State<MyHomePage> {
                 }
               }
 
-              return Card(
+              Future<void> _showCardDetail() async {
+                // Fetch latest pricing from Cardmarket by cardId (if client available)
+                String price = 'N/A';
+                Map<String, dynamic>? pricingData;
+
+                if (_cardmarketClient != null && cardId.isNotEmpty) {
+                  try {
+                    final resp = await _cardmarketClient!.searchCards(cardId, limit: 5);
+                    dynamic firstCard;
+                    if (resp is List && resp.isNotEmpty) {
+                      firstCard = resp[0];
+                    } else if (resp is Map) {
+                      if (resp['data'] is List && (resp['data'] as List).isNotEmpty) {
+                        firstCard = resp['data'][0];
+                      } else if (resp['cards'] is List && (resp['cards'] as List).isNotEmpty) {
+                        firstCard = resp['cards'][0];
+                      } else {
+                        firstCard = resp;
+                      }
+                    }
+
+                    if (firstCard is Map<String, dynamic>) {
+                      pricingData = Map<String, dynamic>.from(firstCard);
+
+                      if (pricingData['prices'] is Map) {
+                        final prices = pricingData['prices'] as Map;
+
+                        // Prefer USD market price from tcg_player if present
+                        dynamic tcgPlayer = prices['tcg_player'] ?? prices['tcgplayer'] ?? prices['tcg-player'];
+                        if (tcgPlayer is Map) {
+                          // market_price is the USD market price in example JSON
+                          final mp = tcgPlayer['market_price'] ?? tcgPlayer['marketPrice'] ?? tcgPlayer['marketprice'];
+                          if (mp != null) {
+                            price = mp.toString();
+                          } else {
+                            final mid = tcgPlayer['mid_price'] ?? tcgPlayer['midPrice'] ?? tcgPlayer['midprice'];
+                            if (mid != null) price = mid.toString();
+                          }
+                        }
+
+                        // Fallback: if no tcg_player USD price, try other known fields
+                        if (price == 'N/A') {
+                          // cardmarket prices (often EUR) or generic price fields
+                          final cardmarket = prices['cardmarket'];
+                          if (cardmarket is Map) {
+                            final candidate = cardmarket['lowest_near_mint'] ?? cardmarket['30d_average'] ?? cardmarket['7d_average'];
+                            if (candidate != null) price = candidate.toString();
+                          }
+
+                          // Generic fallbacks
+                          if (price == 'N/A') {
+                            final candidate = prices['avg'] ?? prices['average'] ?? prices['current'] ?? prices['median'] ?? prices['low'];
+                            if (candidate != null) price = candidate.toString();
+                          }
+                        }
+                      } else if (pricingData['price'] != null) {
+                        price = pricingData['price'].toString();
+                      } else if (pricingData['avg_price'] != null) {
+                        price = pricingData['avg_price'].toString();
+                      } else {
+                        price = 'N/A';
+                      }
+                    }
+                  } catch (e) {
+                    price = 'Unavailable';
+                  }
+                }
+
+                await showDialog(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    content: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (card['imageUrl'] != null)
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 16.0),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.network(
+                                    card['imageUrl']!,
+                                    height: 300,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) =>
+                                        const Icon(Icons.error),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          _buildDetailRow('Name', card['name'] ?? 'Unknown'),
+                          _buildDetailRow('Set', _getSetName(card['set'])),
+                          _buildDetailRow('Rarity', card['rarity'] ?? 'Not available'),
+                          _buildDetailRow('Type', (card['types'] as List?)?.join(', ') ?? 'N/A'),
+                          _buildDetailRow('Price', price),
+                          _buildDetailRow('Quantity', 'x$quantity'),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return GestureDetector(
+                onTap: _showCardDetail,
+                child: Card(
                 elevation: 4,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -395,7 +518,8 @@ class _MyHomePageState extends State<MyHomePage> {
                     ),
                   ],
                 ),
-              );
+              ),
+            );
             },
           );
         },
@@ -407,5 +531,28 @@ class _MyHomePageState extends State<MyHomePage> {
         child: const Icon(Icons.add_a_photo, color: Colors.white),
       ),
     );
+  }
+
+  Widget _buildDetailRow(String label, String? value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text(value ?? 'N/A'),
+        ],
+      ),
+    );
+  }
+
+  String _getSetName(dynamic setField) {
+    if (setField == null) return 'Unknown';
+    if (setField is String) return setField;
+    if (setField is Map) return setField['name']?.toString() ?? 'Unknown';
+    return 'Unknown';
   }
 }
