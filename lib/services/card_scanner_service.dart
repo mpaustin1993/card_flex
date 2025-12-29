@@ -72,7 +72,7 @@ class CardScannerService {
 
   String? _extractReleaseYearFromLines(List<String> lines) {
     String? releaseYear;
-    final yearReg = RegExp(r"(19|20)\\d{2}");
+    final yearReg = RegExp(r"(19|20)\d{2}");
     for (var line in lines) {
       for (final ym in yearReg.allMatches(line)) {
         final y = int.tryParse(ym.group(0) ?? '0');
@@ -88,7 +88,7 @@ class CardScannerService {
 
   String? _extractExpansionAmountFromLines(List<String> lines) {
     String? expansionAmount;
-    final fracReg = RegExp(r"(\\d{1,4})/(\\d{1,4})");
+    final fracReg = RegExp(r"(\d{1,4})/(\d{1,4})");
     for (var line in lines) {
       final fm = fracReg.firstMatch(line);
       if (fm != null && fm.groupCount >= 2) {
@@ -135,7 +135,10 @@ class CardScannerService {
       // Parse and extract details from OCR text using helpers
       final nonEmpty = _parseNonEmptyLines(ocrText);
       final releaseYear = _extractReleaseYearFromLines(nonEmpty);
+      // Temporary debug: log extracted release year to validate OCR parsing
+      print('INFO extracted releaseYear=$releaseYear');
       final expansionAmount = _extractExpansionAmountFromLines(nonEmpty);
+      print('INFO extracted expansionAmount=$expansionAmount');
 
       final result = <String, dynamic>{
         'name': cardName,
@@ -153,7 +156,26 @@ class CardScannerService {
             final expansion = await _lookupExpansion(ry, ea);
             if (expansion != null) {
               result['expansion'] = expansion;
-              print('DEBUG Expansion found id=${expansion['id']} data=${expansion['data']}');
+              print('INFO Expansion found id=${expansion['id']} data=${expansion['data']}');
+
+              // If a Cardmarket client is configured, query the Cardmarket
+              // API for matching cards in the found expansion (episode).
+              if (_cardmarketClient != null) {
+                try {
+                  // Use the expansion document id as the Cardmarket episode id
+                  final episodeId = expansion['id']?.toString();
+
+                  if (episodeId != null && episodeId.isNotEmpty) {
+                    final lowerName = (cardName ?? '').toLowerCase();
+                    final res = await _cardmarketClient!.get('/pokemon/cards',
+                        queryParameters: {'search': lowerName, 'episode_id': episodeId});
+                    result['cardmarketCards'] = res;
+                    print('INFO Cardmarket search returned: $res');
+                  }
+                } catch (e) {
+                  print('DEBUG Cardmarket query failed: $e');
+                }
+              }
             } else {
               print('DEBUG No expansion found for $ry / $ea');
               result['expansion'] = null;
