@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../services/card_scanner_service.dart';
-import '../services/firestore_service.dart';
 
 class CardScannerScreen extends StatefulWidget {
   const CardScannerScreen({super.key});
@@ -13,7 +12,7 @@ class CardScannerScreen extends StatefulWidget {
 
 class _CardScannerScreenState extends State<CardScannerScreen> {
   final CardScannerService _scannerService = CardScannerService();
-  final FirestoreService _firestoreService = FirestoreService();
+  // FirestoreService is no longer used here; additions go through the scanner helper.
   final ImagePicker _picker = ImagePicker();
   
   bool _isProcessing = false;
@@ -70,24 +69,43 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
     if (_scannedCard == null) return;
 
     try {
-      await _firestoreService.addCardToCollection(_scannedCard!);
-      
+      // If scanner produced a candidate, prefer using the scanner helper.
+      final canAdd = _scannedCard?['canAddToCollection'] == true;
+      final candidate = _scannedCard?['cardToAdd'] as Map<String, dynamic>?;
+
+      if (canAdd && candidate != null) {
+        final success = await _scannerService.addCandidateToCollection(candidate);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(success ? 'Card added to your collection!' : 'Failed to add card'),
+              backgroundColor: success ? Colors.green : Colors.red,
+            ),
+          );
+        }
+
+        if (success && mounted) {
+          setState(() {
+            _selectedImage = null;
+            _scannedCard = null;
+          });
+          Navigator.pop(context, true);
+        }
+
+        return;
+      }
+
+      // No fallback: if there's no Cardmarket candidate exposed by the
+      // scanner, inform the user and ask them to rescan or add manually.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Card added to your collection!'),
-            backgroundColor: Colors.green,
+            content: Text('No card candidate available to add. Try rescanning or add manually.'),
+            backgroundColor: Colors.orange,
           ),
         );
-        
-        // Reset
-        setState(() {
-          _selectedImage = null;
-          _scannedCard = null;
-        });
-        
-        Navigator.pop(context, true); // Return true to indicate card was added
       }
+      return;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
