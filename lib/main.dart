@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'services/cardmarket_client.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
@@ -10,6 +11,18 @@ import 'services/firestore_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load();
+
+  // Diagnostic: check where the RapidAPI key comes from (bundled .env vs --dart-define)
+  final envKey = dotenv.env['RAPIDAPI_KEY'];
+  const defineKey = String.fromEnvironment('RAPIDAPI_KEY');
+  if (envKey != null && envKey.isNotEmpty) {
+    print('DEBUG RAPIDAPI_KEY loaded from bundled .env');
+  } else if (defineKey.isNotEmpty) {
+    print('DEBUG RAPIDAPI_KEY loaded from --dart-define');
+  } else {
+    print('DEBUG RAPIDAPI_KEY not found; Cardmarket client will be disabled');
+  }
+
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );

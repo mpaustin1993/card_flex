@@ -10,8 +10,12 @@ class CardScannerService {
   final TextRecognizer _textRecognizer = TextRecognizer();
   final CardmarketClient? _cardmarketClient;
 
-  CardScannerService({CardmarketClient? cardmarketClient}) : _cardmarketClient = cardmarketClient ??
-      (dotenv.env['RAPIDAPI_KEY'] != null ? CardmarketClient(apiKey: dotenv.env['RAPIDAPI_KEY']!) : null);
+  CardScannerService({CardmarketClient? cardmarketClient}) : _cardmarketClient = cardmarketClient ?? (() {
+        final dotKey = dotenv.env['RAPIDAPI_KEY'];
+        const defineKey = String.fromEnvironment('RAPIDAPI_KEY');
+        final key = (dotKey != null && dotKey.isNotEmpty) ? dotKey : (defineKey.isNotEmpty ? defineKey : null);
+        return key != null ? CardmarketClient(apiKey: key) : null;
+      })();
 
   /// Extract text from image using ML Kit
   Future<String> extractTextFromImage(String imagePath) async {
