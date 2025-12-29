@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'main.dart';
 import 'sign_up.dart';
@@ -16,6 +17,24 @@ class _LoginState extends State<Login> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+``
+  @override
+  void initState() {
+    super.initState();
+    
+    if (kDebugMode) {
+      // Auto-fill test credentials in debug mode
+      _emailController.text = 'mpaustin1993@gmail.com';
+      _passwordController.text = 'test_account';
+      
+      // Optional: auto-login after a short delay
+      Future.delayed(const Duration(milliseconds: 800), () {
+        if (mounted) {
+          _handleLogin();
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
