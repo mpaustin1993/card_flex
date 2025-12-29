@@ -3,9 +3,15 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:card_flex/services/firestore_service.dart';
+import 'package:card_flex/services/cardmarket_client.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class CardScannerService {
   final TextRecognizer _textRecognizer = TextRecognizer();
+  final CardmarketClient? _cardmarketClient;
+
+  CardScannerService({CardmarketClient? cardmarketClient}) : _cardmarketClient = cardmarketClient ??
+      (dotenv.env['RAPIDAPI_KEY'] != null ? CardmarketClient(apiKey: dotenv.env['RAPIDAPI_KEY']!) : null);
 
   /// Extract text from image using ML Kit
   Future<String> extractTextFromImage(String imagePath) async {
@@ -90,12 +96,24 @@ class CardScannerService {
   }
 
   Future<Map<String, dynamic>?> _lookupExpansion(int ry, int ea) async {
+    // First try Firestore lookup as before
     final firestore = FirestoreService();
     final doc = await firestore.getExpansionByYearAndAmount(ry, ea);
     if (doc != null) {
       final data = doc.data() as Map<String, dynamic>?;
       return {'id': doc.id, 'data': data};
     }
+
+    // If not found and Cardmarket client is available, consider using it
+    if (_cardmarketClient != null) {
+      try {
+        final res = await _cardmarketClient!.searchCards('year:$ry AND amount:$ea', limit: 1);
+        if (res != null) return {'id': 'cardmarket', 'data': res};
+      } catch (_) {
+        // ignore cardmarket errors for now
+      }
+    }
+
     return null;
   }
 

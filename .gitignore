@@ -48,3 +48,6 @@ app.*.map.json
 # Ignore both 'firestore' and the legacy '.firestore' folders and all their contents
 firestore/
 .firestore/
+
+# Local environment file (contains secrets)
+.env
