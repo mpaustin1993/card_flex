@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'services/cardmarket_client.dart';
+import 'services/cardmarket_response_parser.dart';
+import 'services/cardmarket_price_extractor.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
@@ -263,38 +265,8 @@ class _MyHomePageState extends State<MyHomePage> {
                     print('INFO: Cardmarket response type=${resp.runtimeType}');
                     print('DEBUG: Cardmarket response contents: $resp');
 
-                    dynamic firstCard;
-                    if (resp is List && resp.isNotEmpty) {
-                      firstCard = resp[0];
-                    } else if (resp is Map) {
-                      if (resp['data'] is List && (resp['data'] as List).isNotEmpty) {
-                        firstCard = resp['data'][0];
-                      } else if (resp['data'] is Map && (resp['data'] as Map).isNotEmpty) {
-                        firstCard = resp['data'];
-                      } else if (resp['cards'] is List && (resp['cards'] as List).isNotEmpty) {
-                        firstCard = resp['cards'][0];
-                      } else if (resp['cards'] is Map && (resp['cards'] as Map).isNotEmpty) {
-                        firstCard = resp['cards'];
-                      } else {
-                        firstCard = resp;
-                      }
-                    }
-
-                    double? usd;
-                    dynamic mp;
-                    try {
-                      mp = firstCard?['prices']?['tcg_player']?['market_price'];
-                      if (mp is num) usd = mp.toDouble();
-                      else if (mp is String) usd = double.tryParse(mp);
-                    } catch (_) {
-                      usd = null;
-                    }
-                    if (usd != null) {
-                      price = '\$${usd.toStringAsFixed(2)}';
-                    } else {
-                      price = 'Unavailable';
-                    }
-                    print('INFO: Cardmarket extracted mp=$mp usd=$usd price=$price');
+                    final firstCard = CardmarketResponseParser.extractFirstCard(resp);
+                    price = CardmarketPriceExtractor.extractUsdPrice(firstCard as Map<String, dynamic>?);
                     
                   } catch (e, st) {
                     print('ERROR: Cardmarket search failed for cardId=$cardId: $e\n$st');

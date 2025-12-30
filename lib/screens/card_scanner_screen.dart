@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../services/card_scanner_service.dart';
+import '../services/cardmarket_response_parser.dart';
 
 class CardScannerScreen extends StatefulWidget {
   const CardScannerScreen({super.key});
@@ -197,7 +198,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                           (() {
                             final cm = _scannedCard!['cardmarketCards'];
                             try {
-                              final first = (cm['data'] as List).isNotEmpty ? (cm['data'] as List)[0] : null;
+                              final first = CardmarketResponseParser.extractFirstCard(cm);
                               final imageUrl = first != null ? first['image'] as String? : null;
                               if (imageUrl != null && imageUrl.isNotEmpty) {
                                 return Padding(
@@ -232,7 +233,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                           (() {
                             final cm = _scannedCard!['cardmarketCards'];
                             try {
-                              final first = (cm['data'] as List).isNotEmpty ? (cm['data'] as List)[0] as Map<String, dynamic> : null;
+                              final first = CardmarketResponseParser.extractFirstCard(cm);
                               final rarity = first != null ? (first['rarity']?.toString() ?? '') : '';
                               // Extract series and expansion names
                               String? seriesName;
