@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:card_flex/main.dart';
 import 'package:card_flex/screens/sign_up.dart';
 import 'package:card_flex/screens/verification.dart';
 
@@ -110,14 +109,9 @@ class _LoginState extends State<Login> {
           return;
         }
 
-        // Navigate to home page on successful login
+        // Successfully signed in - auth state stream will handle navigation
         if (mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const MyHomePage(title: 'Card Flex'),
-            ),
-          );
+          // The StreamBuilder in MyApp will automatically navigate to MyHomePage
         }
       } on FirebaseAuthException catch (e) {
         String errorMessage;
