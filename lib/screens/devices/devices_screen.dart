@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:card_flex/services/device_discovery.dart';
-import 'package:http/http.dart' as http;
+import 'dart:async';
+import 'package:card_flex/services/ble_service.dart';
+import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'dart:convert';
 
 class DevicesScreen extends StatefulWidget {
@@ -11,8 +12,11 @@ class DevicesScreen extends StatefulWidget {
 }
 
 class _DevicesScreenState extends State<DevicesScreen> {
-  final DeviceDiscovery _discovery = DeviceDiscovery();
-  List<DeviceInfo> _devices = [];
+  final BleService _bleService = BleService();
+  List<DiscoveredDevice> _bleDevices = [];
+  DiscoveredDevice? _connectedDevice;
+  List<DiscoveredService> _services = [];
+  StreamSubscription<ConnectionStateUpdate>? _connectionSub;
   bool _loading = false;
   String? _lastMessage;
 
@@ -22,8 +26,25 @@ class _DevicesScreenState extends State<DevicesScreen> {
       _lastMessage = null;
     });
     try {
-      final found = await _discovery.discover(timeout: const Duration(seconds: 2));
-      setState(() => _devices = found);
+      // Ensure BLE adapter is ready before scanning
+      final ready = await _bleService.ensureBleReady();
+      if (!ready) {
+        setState(() {
+          _lastMessage = 'Bluetooth is not ready. Please enable Bluetooth.';
+          _loading = false;
+        });
+        return;
+      }
+
+      _bleDevices.clear();
+      final sub = _bleService.scanForAllDevices().listen((d) {
+        setState(() {
+          final exists = _bleDevices.any((e) => e.id == d.id);
+          if (!exists) _bleDevices.add(d);
+        });
+      });
+      await Future.delayed(const Duration(seconds: 3));
+      await sub.cancel();
     } catch (e) {
       setState(() => _lastMessage = 'Discovery failed: $e');
     } finally {
@@ -31,15 +52,59 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
-  Future<void> _sendToDevice(DeviceInfo device) async {
-    final uri = Uri.parse('http://${device.host}:${device.port}/api/receive');
-    final payload = {'timestamp': DateTime.now().toIso8601String(), 'message': 'Hello from Card Flex'};
+  // BLE-only: no HTTP send
+
+  Future<void> _connectToDevice(DiscoveredDevice d) async {
+    setState(() {
+      _lastMessage = 'Connecting to ${d.name}...';
+      _connectedDevice = null;
+      _services = [];
+    });
+
     try {
-      final resp = await http.post(uri, body: jsonEncode(payload), headers: {'Content-Type': 'application/json'}).timeout(const Duration(seconds: 5));
-      setState(() => _lastMessage = 'Sent to ${device.name}: ${resp.statusCode}');
+      // Ensure BLE adapter is ready before connecting
+      final ready = await _bleService.ensureBleReady();
+      if (!ready) {
+        setState(() {
+          _lastMessage = 'Bluetooth is not ready. Please enable Bluetooth.';
+        });
+        return;
+      }
+
+      // subscribe to connection updates
+      _connectionSub = _bleService.connect(d.id).listen((state) async {
+        setState(() => _lastMessage = 'Connection(${d.name}): ${state.connectionState}');
+        if (state.connectionState == DeviceConnectionState.connected) {
+          // mark connected device
+          setState(() => _connectedDevice = d);
+          // discover services
+          try {
+            final services = await _bleService.discoverServices(d.id);
+            setState(() => _services = services);
+          } catch (e) {
+            setState(() => _lastMessage = 'Service discovery failed: $e');
+          }
+        }
+        if (state.connectionState == DeviceConnectionState.disconnected) {
+          // clear connected state
+          setState(() {
+            _connectedDevice = null;
+            _services = [];
+          });
+        }
+      });
     } catch (e) {
-      setState(() => _lastMessage = 'Failed to send to ${device.name}: $e');
+      setState(() => _lastMessage = 'BLE connect failed: $e');
     }
+  }
+
+  Future<void> _disconnect() async {
+    await _connectionSub?.cancel();
+    setState(() {
+      _connectedDevice = null;
+      _services = [];
+      _lastMessage = 'Disconnected';
+    });
   }
 
   @override
@@ -64,29 +129,30 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
               const SizedBox(width: 12),
               if (_loading) const CircularProgressIndicator(),
+              const SizedBox(width: 12),
             ],
           ),
           const SizedBox(height: 12),
           if (_lastMessage != null) Text(_lastMessage!),
           const SizedBox(height: 12),
           Expanded(
-            child: _devices.isEmpty
-                ? const Center(child: Text('No devices found'))
-                : ListView.separated(
-                    itemCount: _devices.length,
-                    separatorBuilder: (_, __) => const Divider(),
-                    itemBuilder: (context, index) {
-                      final d = _devices[index];
-                      return ListTile(
-                        title: Text(d.name),
-                        subtitle: Text('${d.host}:${d.port}'),
-                        trailing: ElevatedButton(
-                          onPressed: () => _sendToDevice(d),
-                          child: const Text('Send'),
-                        ),
-                      );
-                    },
-                  ),
+              child: _bleDevices.isEmpty
+                  ? const Center(child: Text('No BLE devices found'))
+                  : ListView.separated(
+                      itemCount: _bleDevices.length,
+                      separatorBuilder: (_, __) => const Divider(),
+                      itemBuilder: (context, index) {
+                        final d = _bleDevices[index];
+                        return ListTile(
+                          title: Text(d.name.isEmpty ? d.id : d.name),
+                          subtitle: Text(d.id),
+                          trailing: ElevatedButton(
+                            onPressed: () => _connectToDevice(d),
+                            child: const Text('Connect'),
+                          ),
+                        );
+                      },
+                    ),
           ),
         ],
       ),

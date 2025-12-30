@@ -58,6 +58,16 @@
 		<string>_http._tcp</string>
 	</array>
 
+	<!-- Bluetooth usage description for iOS -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Card Flex needs Bluetooth access to discover and connect to nearby devices.</string>
+
+	<!-- Optional: allow bluetooth background mode if you need background central operations -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
+
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
