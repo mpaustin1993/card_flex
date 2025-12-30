@@ -35,30 +35,27 @@ class _SignUpState extends State<SignUp> {
       });
 
       try {
-        // Create user account
         UserCredential userCredential = await FirebaseAuth.instance
             .createUserWithEmailAndPassword(
-              email: _emailController.text.trim(),
-              password: _passwordController.text,
-            );
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
 
-        // Update display name
         await userCredential.user?.updateDisplayName(
           _nameController.text.trim(),
         );
 
-        // Send email verification
         await userCredential.user?.sendEmailVerification();
 
         if (mounted) {
-          // Show success dialog
           showDialog(
             context: context,
             barrierDismissible: false,
             builder: (context) => AlertDialog(
               title: const Text('Verify Your Email'),
               content: Text(
-                'A verification email has been sent to ${_emailController.text.trim()}.\n\nPlease check your inbox and verify your email before logging in.',
+                'A verification email has been sent to ${_emailController.text.trim()}.'
+                '\n\nPlease check your inbox and verify your email before logging in.',
               ),
               actions: [
                 TextButton(
@@ -89,7 +86,7 @@ class _SignUpState extends State<SignUp> {
                 TextButton(
                   onPressed: () {
                     Navigator.of(context).pop();
-                    Navigator.of(context).pop(); // Return to login
+                    Navigator.of(context).pop();
                   },
                   child: const Text('OK'),
                 ),
@@ -99,8 +96,6 @@ class _SignUpState extends State<SignUp> {
         }
       } on FirebaseAuthException catch (e) {
         String errorMessage;
-
-        // Debug logging
         Logger.error('Firebase Auth Error Code: ${e.code}');
         Logger.error('Firebase Auth Error Message: ${e.message}');
 

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:async';
-import 'main.dart';
+import 'package:card_flex/main.dart';
+import 'package:card_flex/services/logger.dart';
 
 class EmailVerification extends StatefulWidget {
   const EmailVerification({super.key});
@@ -266,3 +267,4 @@ class _EmailVerificationState extends State<EmailVerification> {
     );
   }
 }
+

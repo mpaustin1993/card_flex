@@ -6,7 +6,7 @@ import 'services/cardmarket_price_extractor.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
-import 'login.dart';
+import 'screens/login.dart';
 import 'screens/card_scanner_screen.dart';
 import 'services/firestore_service.dart';
 import 'package:card_flex/services/logger.dart';

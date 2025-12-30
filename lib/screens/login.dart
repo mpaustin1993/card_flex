@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'main.dart';
-import 'sign_up.dart';
-import 'verification.dart';
+import 'package:card_flex/main.dart';
+import 'package:card_flex/screens/sign_up.dart';
+import 'package:card_flex/screens/verification.dart';
 
 class Login extends StatefulWidget {
   const Login({super.key});
@@ -28,11 +28,14 @@ class _LoginState extends State<Login> {
       _passwordController.text = 'test_account';
       
       // Optional: auto-login after a short delay
-      Future.delayed(const Duration(milliseconds: 800), () {
-        if (mounted) {
-          _handleLogin();
-        }
-      });
+      // Don't auto-login during `flutter test` runs (prevents pending timers)
+      if (!const bool.fromEnvironment('FLUTTER_TEST')) {
+        Future.delayed(const Duration(milliseconds: 800), () {
+          if (mounted) {
+            _handleLogin();
+          }
+        });
+      }
     }
   }
 
@@ -317,8 +320,10 @@ class _LoginState extends State<Login> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
                           children: [
                             const Text("Don't have an account? "),
                             TextButton(
