@@ -6,10 +6,10 @@ import 'services/cardmarket_price_extractor.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
-import 'screens/login.dart';
-import 'screens/card_scanner_screen.dart';
-import 'screens/collection_screen.dart';
-import 'screens/devices_screen.dart';
+import 'screens/auth/login.dart';
+import 'screens/collection/card_scanner_screen.dart';
+import 'screens/collection/collection_screen.dart';
+import 'screens/devices/devices_screen.dart';
 import 'services/firestore_service.dart';
 import 'package:card_flex/services/logger.dart';
 
@@ -122,11 +122,11 @@ class _MyHomePageState extends State<MyHomePage> {
     _firestore_service = FirestoreService();
 
     // Initialize Cardmarket client if API key is available
-    final apiKey = dotenv.env['CARDMARKET_API_KEY'];
+    final apiKey = dotenv.env['RAPIDAPI_KEY'];
     if (apiKey != null && apiKey.isNotEmpty) {
       _cardmarketClient = CardmarketClient(apiKey: apiKey);
     } else {
-      Logger.info('CARDMARKET_API_KEY not configured');
+      Logger.info('RAPIDAPI_KEY not configured');
       _cardmarketClient = null;
     }
   }

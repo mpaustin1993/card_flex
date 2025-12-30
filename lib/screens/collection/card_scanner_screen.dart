@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
-import '../services/card_scanner_service.dart';
-import '../services/cardmarket_response_parser.dart';
-import '../services/cardmarket_price_extractor.dart';
+import 'package:card_flex/services/card_scanner_service.dart';
+import 'package:card_flex/services/cardmarket_response_parser.dart';
+import 'package:card_flex/services/cardmarket_price_extractor.dart';
 
 class CardScannerScreen extends StatefulWidget {
   const CardScannerScreen({super.key});

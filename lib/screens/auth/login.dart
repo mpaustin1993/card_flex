@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:card_flex/screens/sign_up.dart';
-import 'package:card_flex/screens/verification.dart';
+import 'package:card_flex/screens/auth/sign_up.dart';
+import 'package:card_flex/screens/auth/verification.dart';
 
 class Login extends StatefulWidget {
   const Login({super.key});
