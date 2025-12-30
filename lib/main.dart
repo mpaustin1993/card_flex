@@ -252,7 +252,6 @@ class _MyHomePageState extends State<MyHomePage> {
               Future<void> _showCardDetail() async {
                 // Fetch latest pricing from Cardmarket by cardId (if client available)
                 String price = 'N/A';
-                Map<String, dynamic>? pricingData;
 
                 if (_cardmarketClient == null) {
                   print('INFO: Cardmarket client not configured; skipping price lookup for cardId=$cardId');

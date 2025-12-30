@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:card_flex/services/cardmarket_response_parser.dart';
+import 'package:card_flex/services/cardmarket_price_extractor.dart';
 
 void main() {
   test('parsing resp.data Map extracts tcg_player market_price', () {
@@ -20,29 +22,8 @@ void main() {
       }
     };
 
-    dynamic firstCard;
-    if (resp is List && resp.isNotEmpty) {
-      firstCard = resp[0];
-    } else if (resp is Map) {
-      if (resp['data'] is List && (resp['data'] as List).isNotEmpty) {
-        firstCard = (resp['data'] as List)[0];
-      } else if (resp['data'] is Map && (resp['data'] as Map).isNotEmpty) {
-        firstCard = resp['data'];
-      } else if (resp['cards'] is List && (resp['cards'] as List).isNotEmpty) {
-        firstCard = (resp['cards'] as List)[0];
-      } else if (resp['cards'] is Map && (resp['cards'] as Map).isNotEmpty) {
-        firstCard = resp['cards'];
-      } else {
-        firstCard = resp;
-      }
-    }
-
-    double? usd;
-    final mp = firstCard?['prices']?['tcg_player']?['market_price'];
-    if (mp is num) usd = mp.toDouble();
-    else if (mp is String) usd = double.tryParse(mp);
-
-    final price = usd != null ? '\$${usd.toStringAsFixed(2)}' : 'Unavailable';
+    final firstCard = CardmarketResponseParser.extractFirstCard(resp);
+    final price = CardmarketPriceExtractor.extractUsdPrice(firstCard as Map<String, dynamic>?);
 
     expect(price, '\$1.40');
   });
