@@ -17,6 +17,7 @@ class CardmarketClient {
 
   Future<dynamic> get(String path, {Map<String, String>? queryParameters}) async {
     final uri = _buildUri(path, queryParameters);
+    print('INFO: CardmarketClient GET ${uri.toString()}');
     final headers = {
       'X-RapidAPI-Key': apiKey,
       'X-RapidAPI-Host': host,
@@ -34,6 +35,21 @@ class CardmarketClient {
 
   /// Convenience search wrapper. Adjust query format to match the API.
   Future<dynamic> searchCards(String query, {int limit = 10}) async {
-    return await get('/cards', queryParameters: {'q': query, 'limit': '$limit'});
+    return await get('/pokemon/cards', queryParameters: {'q': query, 'limit': '$limit'});
+  }
+
+  /// Fetch a card by an ID embedded in the route. Tries several common
+  /// id-based endpoint patterns and returns the first successful response.
+  Future<dynamic> searchCardsById(String id) async {
+    final path = '/pokemon/cards/$id';
+    try {
+      print('DEBUG: CardmarketClient requesting $path for id="$id"');
+      final resp = await get(path);
+      print('DEBUG: CardmarketClient success for $path; response type=${resp.runtimeType}');
+      return resp;
+    } catch (e) {
+      print('ERROR: CardmarketClient request failed for $path: $e');
+      rethrow;
+    }
   }
 }

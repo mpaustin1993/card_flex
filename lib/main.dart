@@ -252,65 +252,52 @@ class _MyHomePageState extends State<MyHomePage> {
                 String price = 'N/A';
                 Map<String, dynamic>? pricingData;
 
+                if (_cardmarketClient == null) {
+                  print('INFO: Cardmarket client not configured; skipping price lookup for cardId=$cardId');
+                }
+
                 if (_cardmarketClient != null && cardId.isNotEmpty) {
                   try {
-                    final resp = await _cardmarketClient!.searchCards(cardId, limit: 5);
+                    print('INFO: Searching Cardmarket for cardId=$cardId (limit=5)');
+                    final resp = await _cardmarketClient!.searchCardsById(cardId);
+                    print('INFO: Cardmarket response type=${resp.runtimeType}');
+                    print('DEBUG: Cardmarket response contents: $resp');
+
                     dynamic firstCard;
                     if (resp is List && resp.isNotEmpty) {
                       firstCard = resp[0];
                     } else if (resp is Map) {
                       if (resp['data'] is List && (resp['data'] as List).isNotEmpty) {
                         firstCard = resp['data'][0];
+                      } else if (resp['data'] is Map && (resp['data'] as Map).isNotEmpty) {
+                        firstCard = resp['data'];
                       } else if (resp['cards'] is List && (resp['cards'] as List).isNotEmpty) {
                         firstCard = resp['cards'][0];
+                      } else if (resp['cards'] is Map && (resp['cards'] as Map).isNotEmpty) {
+                        firstCard = resp['cards'];
                       } else {
                         firstCard = resp;
                       }
                     }
 
-                    if (firstCard is Map<String, dynamic>) {
-                      pricingData = Map<String, dynamic>.from(firstCard);
-
-                      if (pricingData['prices'] is Map) {
-                        final prices = pricingData['prices'] as Map;
-
-                        // Prefer USD market price from tcg_player if present
-                        dynamic tcgPlayer = prices['tcg_player'] ?? prices['tcgplayer'] ?? prices['tcg-player'];
-                        if (tcgPlayer is Map) {
-                          // market_price is the USD market price in example JSON
-                          final mp = tcgPlayer['market_price'] ?? tcgPlayer['marketPrice'] ?? tcgPlayer['marketprice'];
-                          if (mp != null) {
-                            price = mp.toString();
-                          } else {
-                            final mid = tcgPlayer['mid_price'] ?? tcgPlayer['midPrice'] ?? tcgPlayer['midprice'];
-                            if (mid != null) price = mid.toString();
-                          }
-                        }
-
-                        // Fallback: if no tcg_player USD price, try other known fields
-                        if (price == 'N/A') {
-                          // cardmarket prices (often EUR) or generic price fields
-                          final cardmarket = prices['cardmarket'];
-                          if (cardmarket is Map) {
-                            final candidate = cardmarket['lowest_near_mint'] ?? cardmarket['30d_average'] ?? cardmarket['7d_average'];
-                            if (candidate != null) price = candidate.toString();
-                          }
-
-                          // Generic fallbacks
-                          if (price == 'N/A') {
-                            final candidate = prices['avg'] ?? prices['average'] ?? prices['current'] ?? prices['median'] ?? prices['low'];
-                            if (candidate != null) price = candidate.toString();
-                          }
-                        }
-                      } else if (pricingData['price'] != null) {
-                        price = pricingData['price'].toString();
-                      } else if (pricingData['avg_price'] != null) {
-                        price = pricingData['avg_price'].toString();
-                      } else {
-                        price = 'N/A';
-                      }
+                    double? usd;
+                    dynamic mp;
+                    try {
+                      mp = firstCard?['prices']?['tcg_player']?['market_price'];
+                      if (mp is num) usd = mp.toDouble();
+                      else if (mp is String) usd = double.tryParse(mp);
+                    } catch (_) {
+                      usd = null;
                     }
-                  } catch (e) {
+                    if (usd != null) {
+                      price = '\$${usd.toStringAsFixed(2)}';
+                    } else {
+                      price = 'Unavailable';
+                    }
+                    print('INFO: Cardmarket extracted mp=$mp usd=$usd price=$price');
+                    
+                  } catch (e, st) {
+                    print('ERROR: Cardmarket search failed for cardId=$cardId: $e\n$st');
                     price = 'Unavailable';
                   }
                 }
@@ -342,7 +329,6 @@ class _MyHomePageState extends State<MyHomePage> {
                           _buildDetailRow('Name', card['name'] ?? 'Unknown'),
                           _buildDetailRow('Set', _getSetName(card['set'])),
                           _buildDetailRow('Rarity', card['rarity'] ?? 'Not available'),
-                          _buildDetailRow('Type', (card['types'] as List?)?.join(', ') ?? 'N/A'),
                           _buildDetailRow('Price', price),
                           _buildDetailRow('Quantity', 'x$quantity'),
                         ],

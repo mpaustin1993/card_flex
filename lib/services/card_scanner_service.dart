@@ -196,7 +196,7 @@ class CardScannerService {
                       final cardData = <String, dynamic>{};
 
                       // Map fields from Cardmarket's `data` object shape.
-                      cardData['id'] = (candidate['cardmarket_id'] ?? candidate['id'])?.toString() ?? '${episodeId}_$lowerName';
+                      cardData['id'] = candidate['id']?.toString() ?? '${episodeId}_$lowerName';
                       cardData['name'] = candidate['name'] ?? cardName;
 
                       // Cardmarket provides a single `image` URL; use it for both sizes.
@@ -209,7 +209,7 @@ class CardScannerService {
                       // Episode/expansion info sits under `episode` in the response.
                       cardData['set'] = {
                         'name': candidate['episode']?['name'] ?? episodeId,
-                        'id': candidate['episode']?['id']?.toString() ?? episodeId,
+                        'id': candidate['episode']?['id'] ?? episodeId,
                       };
 
                       cardData['rarity'] = candidate['rarity'];
