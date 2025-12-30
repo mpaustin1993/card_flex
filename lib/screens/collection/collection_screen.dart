@@ -4,6 +4,7 @@ import 'package:card_flex/services/cardmarket_client.dart';
 import 'package:card_flex/services/cardmarket_response_parser.dart';
 import 'package:card_flex/services/cardmarket_price_extractor.dart';
 import 'package:card_flex/services/logger.dart';
+import 'package:card_flex/services/price_cache.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class CollectionScreen extends StatefulWidget {
@@ -33,6 +34,14 @@ class _CollectionScreenState extends State<CollectionScreen> {
         }
 
         final cards = snapshot.data?.docs ?? [];
+
+        // Prefetch prices for visible cards in background
+        try {
+          final ids = cards.map((d) => d.id as String).toList();
+          PriceCache.instance.prefetch(ids, _cardmarketClient);
+        } catch (e, st) {
+          Logger.debug('Prefetch failed: $e\n$st');
+        }
 
         if (cards.isEmpty) {
           return Center(
@@ -119,23 +128,11 @@ class _CollectionScreenState extends State<CollectionScreen> {
             Future<void> _showCardDetail() async {
               String price = 'N/A';
 
-              if (_cardmarketClient == null) {
-                Logger.info('Cardmarket client not configured; skipping price lookup for cardId=$cardId');
-              }
-
-              if (_cardmarketClient != null && cardId.isNotEmpty) {
-                try {
-                  Logger.info('Searching Cardmarket for cardId=$cardId (limit=5)');
-                  final resp = await _cardmarketClient!.searchCardsById(cardId);
-                  Logger.info('Cardmarket response type=${resp.runtimeType}');
-                  Logger.debug('Cardmarket response contents: $resp');
-
-                  final firstCard = CardmarketResponseParser.extractFirstCard(resp);
-                  price = CardmarketPriceExtractor.extractUsdPrice(firstCard as Map<String, dynamic>?);
-                } catch (e, st) {
-                  Logger.error('Cardmarket search failed for cardId=$cardId: $e\n$st');
-                  price = 'Unavailable';
-                }
+              try {
+                price = await PriceCache.instance.getPrice(cardId, _cardmarketClient);
+              } catch (e, st) {
+                Logger.error('Price lookup failed for cardId=$cardId: $e\n$st');
+                price = 'Unavailable';
               }
 
               await showDialog(
