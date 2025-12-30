@@ -37,6 +37,27 @@ class BleService {
   /// Convenience: scan for all BLE devices (no service filter)
   Stream<DiscoveredDevice> scanForAllDevices() => scanForDevices(withServices: []);
 
+  // Name prefix used by Card Flex firmware advertisements
+  static const String _cardFlexNamePrefix = 'CARD FLEX';
+
+  /// Scan only for Card Flex devices. This filters discovered devices by:
+  /// - device name starting with the `CARD FLEX` prefix (case-insensitive), OR
+  /// - advertising the shared service UUID used by Card Flex devices.
+  ///
+  /// The scan itself may be service-filtered for efficiency; by default it
+  /// scans all devices then filters by name or advertised services.
+  Stream<DiscoveredDevice> scanForCardFlexDevices({bool useServiceFilter = false}) {
+    final base = useServiceFilter ? scanForServiceDevices() : scanForAllDevices();
+    return base.where((d) {
+      final name = (d.name ?? '').toUpperCase();
+      final bool nameMatch = name.contains(_cardFlexNamePrefix);
+      // `serviceUuids` may be a list of strings; compare against the UUID string.
+      final advertised = (d.serviceUuids ?? []).map((e) => e.toString()).toList();
+      final bool serviceMatch = advertised.contains(_serviceUuid.toString());
+      return nameMatch || serviceMatch;
+    });
+  }
+
   Stream<ConnectionStateUpdate> connect(String deviceId) {
     return _ble.connectToDevice(id: deviceId, connectionTimeout: const Duration(seconds: 10));
   }
