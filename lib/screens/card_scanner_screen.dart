@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import '../services/card_scanner_service.dart';
 import '../services/cardmarket_response_parser.dart';
+import '../services/cardmarket_price_extractor.dart';
 
 class CardScannerScreen extends StatefulWidget {
   const CardScannerScreen({super.key});
@@ -248,14 +249,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                 expansionName = null;
                               }
 
-                              double? usd;
-                              try {
-                                final mp = first?['prices']?['tcg_player']?['market_price'];
-                                if (mp is num) usd = mp.toDouble();
-                                else if (mp is String) usd = double.tryParse(mp);
-                              } catch (_) {
-                                usd = null;
-                              }
+                              final price = CardmarketPriceExtractor.extractUsdPrice(first);
 
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,8 +260,8 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                     Text(expansionName, style: TextStyle(color: Colors.grey[700])),
                                   if (rarity.isNotEmpty)
                                     Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[700])),
-                                  if (usd != null)
-                                    Text('Market Price: \$${usd.toStringAsFixed(2)}', style: TextStyle(color: Colors.grey[700])),
+                                  if (price != 'Unavailable')
+                                    Text('Market Price: $price', style: TextStyle(color: Colors.grey[700])),
                                 ],
                               );
                             } catch (_) {
