@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:card_flex/services/logger.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class SignUp extends StatefulWidget {
@@ -100,8 +101,8 @@ class _SignUpState extends State<SignUp> {
         String errorMessage;
 
         // Debug logging
-        print('Firebase Auth Error Code: ${e.code}');
-        print('Firebase Auth Error Message: ${e.message}');
+        Logger.error('Firebase Auth Error Code: ${e.code}');
+        Logger.error('Firebase Auth Error Message: ${e.message}');
 
         switch (e.code) {
           case 'weak-password':
@@ -126,7 +127,7 @@ class _SignUpState extends State<SignUp> {
           );
         }
       } catch (e) {
-        print('Unexpected error during sign up: $e');
+        Logger.error('Unexpected error during sign up: $e');
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

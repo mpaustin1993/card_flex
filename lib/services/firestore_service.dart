@@ -8,7 +8,7 @@ class FirestoreService {
   /// Add a card to user's collection
   Future<void> addCardToCollection(Map<String, dynamic> cardData) async {
     final userId = _auth.currentUser?.uid;
-    print('DEBUG Firestore addCardToCollection currentUser uid: $userId');
+    Logger.debug('Firestore addCardToCollection currentUser uid: $userId');
     if (userId == null) throw Exception('User not authenticated');
 
     final cardId = cardData['id'] as String;
@@ -53,7 +53,7 @@ class FirestoreService {
   /// Get user's card collection
   Stream<QuerySnapshot> getUserCards() {
     final userId = _auth.currentUser?.uid;
-    print('DEBUG Firestore getUserCards currentUser uid: $userId');
+    Logger.debug('Firestore getUserCards currentUser uid: $userId');
     if (userId == null) throw Exception('User not authenticated');
 
     return _firestore

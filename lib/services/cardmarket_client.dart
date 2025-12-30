@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:card_flex/services/logger.dart';
 
 /// Simple client for the Cardmarket RapidAPI (cardmarket-api-tcg.p.rapidapi.com).
 ///
@@ -10,6 +12,18 @@ class CardmarketClient {
 
   CardmarketClient({required this.apiKey, this.host = 'cardmarket-api-tcg.p.rapidapi.com'});
 
+  /// Creates a [CardmarketClient] from environment variables.
+  ///
+  /// Checks `dotenv.env['RAPIDAPI_KEY']` first, then `String.fromEnvironment('RAPIDAPI_KEY')`.
+  /// Returns `null` if no key is found.
+  static CardmarketClient? fromEnv({String? host}) {
+    final dotKey = dotenv.env['RAPIDAPI_KEY'];
+    const defineKey = String.fromEnvironment('RAPIDAPI_KEY');
+    final key = (dotKey != null && dotKey.isNotEmpty) ? dotKey : (defineKey.isNotEmpty ? defineKey : null);
+    if (key == null) return null;
+    return CardmarketClient(apiKey: key, host: host ?? 'cardmarket-api-tcg.p.rapidapi.com');
+  }
+
   Uri _buildUri(String path, [Map<String, String>? queryParameters]) {
     final p = path.startsWith('/') ? path.substring(1) : path;
     return Uri.https(host, p, queryParameters);
@@ -17,7 +31,7 @@ class CardmarketClient {
 
   Future<dynamic> get(String path, {Map<String, String>? queryParameters}) async {
     final uri = _buildUri(path, queryParameters);
-    print('INFO: CardmarketClient GET ${uri.toString()}');
+    Logger.info('CardmarketClient GET ${uri.toString()}');
     final headers = {
       'X-RapidAPI-Key': apiKey,
       'X-RapidAPI-Host': host,
@@ -43,12 +57,12 @@ class CardmarketClient {
   Future<dynamic> searchCardsById(String id) async {
     final path = '/pokemon/cards/$id';
     try {
-      print('DEBUG: CardmarketClient requesting $path for id="$id"');
+      Logger.debug('CardmarketClient requesting $path for id="$id"');
       final resp = await get(path);
-      print('DEBUG: CardmarketClient success for $path; response type=${resp.runtimeType}');
+      Logger.debug('CardmarketClient success for $path; response type=${resp.runtimeType}');
       return resp;
     } catch (e) {
-      print('ERROR: CardmarketClient request failed for $path: $e');
+      Logger.error('CardmarketClient request failed for $path: $e');
       rethrow;
     }
   }

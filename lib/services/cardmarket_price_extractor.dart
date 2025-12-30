@@ -1,4 +1,6 @@
 /// Extracts and formats pricing information from a Cardmarket card object.
+import 'package:card_flex/services/logger.dart';
+
 class CardmarketPriceExtractor {
   /// Extracts the USD market price from a card and formats it.
   /// 
@@ -21,14 +23,14 @@ class CardmarketPriceExtractor {
       
       if (usd != null) {
         final price = '\$${usd.toStringAsFixed(2)}';
-        print('INFO: Cardmarket extracted mp=$mp usd=$usd price=$price');
+        Logger.info('Cardmarket extracted mp=$mp usd=$usd price=$price');
         return price;
       } else {
-        print('INFO: Cardmarket extracted mp=$mp usd=$usd price=Unavailable');
+        Logger.info('Cardmarket extracted mp=$mp usd=$usd price=Unavailable');
         return 'Unavailable';
       }
     } catch (e) {
-      print('ERROR: Failed to extract price: $e');
+      Logger.error('Failed to extract price: $e');
       return 'Unavailable';
     }
   }

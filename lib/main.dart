@@ -9,27 +9,16 @@ import 'firebase_options.dart';
 import 'login.dart';
 import 'screens/card_scanner_screen.dart';
 import 'services/firestore_service.dart';
+import 'package:card_flex/services/logger.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load();
-
-  // Diagnostic: check where the RapidAPI key comes from (bundled .env vs --dart-define)
-  final envKey = dotenv.env['RAPIDAPI_KEY'];
-  const defineKey = String.fromEnvironment('RAPIDAPI_KEY');
-  if (envKey != null && envKey.isNotEmpty) {
-    print('DEBUG RAPIDAPI_KEY loaded from bundled .env');
-  } else if (defineKey.isNotEmpty) {
-    print('DEBUG RAPIDAPI_KEY loaded from --dart-define');
-  } else {
-    print('DEBUG RAPIDAPI_KEY not found; Cardmarket client will be disabled');
-  }
-
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
   FirebaseAuth.instance.authStateChanges().listen((user) {
-    print('DEBUG authStateChanges uid=${user?.uid}');
+    Logger.debug('authStateChanges uid=${user?.uid}');
   });
   runApp(const MyApp());
 }
@@ -97,10 +86,8 @@ class _MyHomePageState extends State<MyHomePage> {
   @override
   void initState() {
     super.initState();
-    final dotKey = dotenv.env['RAPIDAPI_KEY'];
-    const defineKey = String.fromEnvironment('RAPIDAPI_KEY');
-    final key = (dotKey != null && dotKey.isNotEmpty) ? dotKey : (defineKey.isNotEmpty ? defineKey : null);
-    _cardmarketClient = key != null ? CardmarketClient(apiKey: key) : null;
+    // Create Cardmarket client from environment (centralized in the client).
+    _cardmarketClient = CardmarketClient.fromEnv();
   }
 
   Future<void> _navigateToScanner() async {
@@ -254,21 +241,21 @@ class _MyHomePageState extends State<MyHomePage> {
                 String price = 'N/A';
 
                 if (_cardmarketClient == null) {
-                  print('INFO: Cardmarket client not configured; skipping price lookup for cardId=$cardId');
+                  Logger.info('Cardmarket client not configured; skipping price lookup for cardId=$cardId');
                 }
 
                 if (_cardmarketClient != null && cardId.isNotEmpty) {
                   try {
-                    print('INFO: Searching Cardmarket for cardId=$cardId (limit=5)');
+                    Logger.info('Searching Cardmarket for cardId=$cardId (limit=5)');
                     final resp = await _cardmarketClient!.searchCardsById(cardId);
-                    print('INFO: Cardmarket response type=${resp.runtimeType}');
-                    print('DEBUG: Cardmarket response contents: $resp');
+                    Logger.info('Cardmarket response type=${resp.runtimeType}');
+                    Logger.debug('Cardmarket response contents: $resp');
 
                     final firstCard = CardmarketResponseParser.extractFirstCard(resp);
                     price = CardmarketPriceExtractor.extractUsdPrice(firstCard as Map<String, dynamic>?);
                     
                   } catch (e, st) {
-                    print('ERROR: Cardmarket search failed for cardId=$cardId: $e\n$st');
+                    Logger.error('Cardmarket search failed for cardId=$cardId: $e\n$st');
                     price = 'Unavailable';
                   }
                 }

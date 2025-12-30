@@ -54,7 +54,7 @@ class _EmailVerificationState extends State<EmailVerification> {
         }
       }
     } catch (e) {
-      print('Error checking verification: $e');
+      Logger.error('Error checking verification: $e');
     } finally {
       if (mounted) {
         setState(() {

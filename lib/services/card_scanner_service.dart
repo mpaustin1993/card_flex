@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:card_flex/services/logger.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:card_flex/services/firestore_service.dart';
 import 'package:card_flex/services/cardmarket_client.dart';
@@ -128,19 +129,19 @@ class CardScannerService {
     try {
       // Extract text from image
       final ocrText = await extractTextFromImage(imagePath);
-      print('OCR Text: $ocrText');
+      Logger.debug('OCR Text: $ocrText');
 
       // Extract card name
       final cardName = extractCardName(ocrText);
-      print('Extracted card name: $cardName');
+      Logger.debug('Extracted card name: $cardName');
 
       // Parse and extract details from OCR text using helpers
       final nonEmpty = _parseNonEmptyLines(ocrText);
       final releaseYear = _extractReleaseYearFromLines(nonEmpty);
       // Temporary debug: log extracted release year to validate OCR parsing
-      print('INFO extracted releaseYear=$releaseYear');
+      Logger.info('extracted releaseYear=$releaseYear');
       final expansionAmount = _extractExpansionAmountFromLines(nonEmpty);
-      print('INFO extracted expansionAmount=$expansionAmount');
+      Logger.info('extracted expansionAmount=$expansionAmount');
 
       final result = <String, dynamic>{
         'name': cardName,
@@ -158,7 +159,7 @@ class CardScannerService {
             final expansion = await _lookupExpansion(ry, ea);
             if (expansion != null) {
               result['expansion'] = expansion;
-              print('INFO Expansion found id=${expansion['id']} data=${expansion['data']}');
+              Logger.info('Expansion found id=${expansion['id']} data=${expansion['data']}');
 
               // If a Cardmarket client is configured, query the Cardmarket
               // API for matching cards in the found expansion (episode).
@@ -172,7 +173,7 @@ class CardScannerService {
                     final res = await _cardmarketClient!.get('/pokemon/cards',
                         queryParameters: {'search': lowerName, 'episode_id': episodeId});
                     result['cardmarketCards'] = res;
-                    print('INFO Cardmarket search returned: $res');
+                    Logger.info('Cardmarket search returned: $res');
 
                     // Try to pick the best candidate from the Cardmarket response
                     dynamic candidate;
@@ -223,15 +224,15 @@ class CardScannerService {
                       // the card when the user taps the Add Collection button.
                       result['cardToAdd'] = cardData;
                       result['canAddToCollection'] = true;
-                      print('INFO Card candidate ready to add: ${cardData['id']}');
+                      Logger.info('Card candidate ready to add: ${cardData['id']}');
                     }
                   }
                 } catch (e) {
-                  print('DEBUG Cardmarket query failed: $e');
+                  Logger.debug('Cardmarket query failed: $e');
                 }
               }
             } else {
-              print('DEBUG No expansion found for $ry / $ea');
+              Logger.debug('No expansion found for $ry / $ea');
               result['expansion'] = null;
             }
           }
@@ -239,7 +240,7 @@ class CardScannerService {
 
       return result;
     } catch (e) {
-      print('Error processing card: $e');
+      Logger.error('Error processing card: $e');
       return null;
     }
   }
@@ -257,7 +258,7 @@ class CardScannerService {
       await firestore.addCardToCollection(cardData);
       return true;
     } catch (e) {
-      print('DEBUG addCandidateToCollection failed: $e');
+      Logger.debug('addCandidateToCollection failed: $e');
       return false;
     }
   }
