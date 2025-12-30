@@ -155,9 +155,9 @@ class _MyHomePageState extends State<MyHomePage> {
         ],
       ),
       body: _selectedIndex == 0
-          ? CollectionScreen(cardmarketClient: _cardmarketClient)
-          : const DevicesScreen(),
-      floatingActionButton: _selectedIndex == 0
+          ? const DevicesScreen()
+          : CollectionScreen(cardmarketClient: _cardmarketClient),
+      floatingActionButton: _selectedIndex == 1
           ? FloatingActionButton(
               onPressed: () {
                 Navigator.of(context).pushNamed('/card-scanner');
@@ -169,12 +169,12 @@ class _MyHomePageState extends State<MyHomePage> {
       bottomNavigationBar: BottomNavigationBar(
         items: const <BottomNavigationBarItem>[
           BottomNavigationBarItem(
-            icon: Icon(Icons.collections),
-            label: 'Collections',
-          ),
-          BottomNavigationBarItem(
             icon: Icon(Icons.devices),
             label: 'Devices',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.collections),
+            label: 'Cards',
           ),
         ],
         currentIndex: _selectedIndex,
