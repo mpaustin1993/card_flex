@@ -47,6 +47,17 @@
 	<key>NSCameraUsageDescription</key>
 	<string>This app uses the camera to scan cards for sign-up and verification.</string>
 
+	<!-- Local network permission for mDNS / device discovery -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Card Flex needs access to local network devices to discover and connect to nearby devices on your Wi‑Fi network.</string>
+
+	<!-- Declare Bonjour/mDNS service types the app will browse -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_cardflex._tcp</string>
+		<string>_http._tcp</string>
+	</array>
+
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

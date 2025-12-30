@@ -50,6 +50,7 @@ dependencies:
   # HTTP for API calls
   http: ^1.2.2
   flutter_dotenv: ^6.0.0
+  multicast_dns: ^0.3.0
 
 dev_dependencies:
   flutter_test:
