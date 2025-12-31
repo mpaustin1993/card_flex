@@ -111,7 +111,7 @@ class _DeviceScannerScreenState extends State<DeviceScannerScreen> {
             const SizedBox(height: 12),
             Expanded(
               child: _bleDevices.isEmpty
-                  ? const Center(child: Text('No BLE devices found'))
+                  ? const Center(child: Text('No Card Flex devices found'))
                   : ListView.separated(
                       itemCount: _bleDevices.length,
                       separatorBuilder: (_, __) => const Divider(),
