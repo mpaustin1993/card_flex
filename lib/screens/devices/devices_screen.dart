@@ -57,6 +57,38 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
+  /// Build a small widget displaying a card's name and set from its id.
+  Widget _buildCardDisplay(String? cardId) {
+    if (cardId == null || cardId.isEmpty) return const Text('Connected card: None');
+    return FutureBuilder<DocumentSnapshot>(
+      future: _firestore.getCard(cardId),
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) return const Text('Connected card: Loading...');
+        if (!snap.hasData || !snap.data!.exists) return const Text('Connected card: (not found)');
+        final data = snap.data!.data() as Map<String, dynamic>?;
+        final title = (data?['name'] ?? cardId) as String;
+        final setName = (data?['set'] ?? '') as String;
+        return Text('Connected card: ${setName.isNotEmpty ? '$title — $setName' : title}');
+      },
+    );
+  }
+
+  /// Build a concise subtitle widget for lists showing card name and set.
+  Widget _buildCardSubtitle(String? cardId) {
+    if (cardId == null || cardId.isEmpty) return const Text('No connected card');
+    return FutureBuilder<DocumentSnapshot>(
+      future: _firestore.getCard(cardId),
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) return const Text('Loading card...');
+        if (!snap.hasData || !snap.data!.exists) return const Text('Card not found');
+        final data = snap.data!.data() as Map<String, dynamic>?;
+        final title = (data?['name'] ?? cardId) as String;
+        final setName = (data?['set'] ?? '') as String;
+        return Text(setName.isNotEmpty ? '$title — $setName' : title);
+      },
+    );
+  }
+
   Future<void> _connectSavedDevice(String id, String name) async {
     try {
       _bleService.registerDeviceName(id, name);
@@ -107,7 +139,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   children: [
                     Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
-                    Text('Connected card: ${current ?? 'None'}'),
+                    // Show card name and set instead of raw cardId
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4.0),
+                      child: _buildCardDisplay(current),
+                    ),
                     const SizedBox(height: 12),
                     StreamBuilder<QuerySnapshot>(
                       stream: _firestore.getUserCards(),
@@ -115,20 +151,103 @@ class _DevicesScreenState extends State<DevicesScreen> {
                         if (snap.hasError) return const Text('Failed to load cards');
                         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                         final docs = snap.data!.docs;
-                        final items = <DropdownMenuItem<String>>[
-                          const DropdownMenuItem(value: '', child: Text('None')),
-                        ];
-                        items.addAll(docs.map((d) {
-                          final data = d.data() as Map<String, dynamic>;
-                          final cardId = (data['cardId'] ?? d.id) as String;
-                          final title = (data['name'] ?? cardId) as String;
-                          return DropdownMenuItem(value: cardId, child: Text(title));
-                        }));
-                        return DropdownButtonFormField<String>(
-                          value: selected ?? '',
-                          decoration: const InputDecoration(labelText: 'Select card', border: OutlineInputBorder()),
-                          items: items,
-                          onChanged: (v) => setModalState(() => selected = (v == '' ? null : v)),
+                        // Show a tappable field which opens a searchable picker modal
+                        return InkWell(
+                          onTap: () async {
+                            final picked = await showModalBottomSheet<String>(
+                              context: ctx,
+                              isScrollControlled: true,
+                              builder: (pickerCtx) {
+                                String query = '';
+                                return StatefulBuilder(builder: (pc, setPickerState) {
+                                  final filtered = docs.where((d) {
+                                    final data = d.data() as Map<String, dynamic>;
+                                    final name = (data['name'] ?? '').toString().toLowerCase();
+                                    final setName = (data['set'] ?? '').toString().toLowerCase();
+                                    final cardId = (data['cardId'] ?? d.id).toString().toLowerCase();
+                                    final q = query.toLowerCase();
+                                    return q.isEmpty || name.contains(q) || setName.contains(q) || cardId.contains(q);
+                                  }).toList();
+
+                                  return Padding(
+                                    padding: EdgeInsets.only(bottom: MediaQuery.of(pickerCtx).viewInsets.bottom),
+                                    child: SizedBox(
+                                      height: MediaQuery.of(pickerCtx).size.height * 0.7,
+                                      child: Column(
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.all(12.0),
+                                            child: TextField(
+                                              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search cards or sets', border: OutlineInputBorder()),
+                                              onChanged: (v) => setPickerState(() => query = v),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: filtered.isEmpty
+                                                ? const Center(child: Text('No matching cards'))
+                                                : ListView.builder(
+                                                    itemCount: filtered.length + 1,
+                                                    itemBuilder: (c2, i2) {
+                                                      if (i2 == 0) {
+                                                        return ListTile(
+                                                          title: const Text('None'),
+                                                          onTap: () => Navigator.of(pickerCtx).pop(''),
+                                                        );
+                                                      }
+                                                      final d = filtered[i2 - 1];
+                                                      final data = d.data() as Map<String, dynamic>;
+                                                      final cardId = (data['cardId'] ?? d.id) as String;
+                                                      final title = (data['name'] ?? cardId) as String;
+                                                      final setName = (data['set'] ?? '') as String;
+                                                      return ListTile(
+                                                        leading: (data['imageUrl'] as String?) != null
+                                                            ? Image.network(data['imageUrl'] as String, width: 40, height: 40, fit: BoxFit.cover)
+                                                            : null,
+                                                        title: Text(title),
+                                                        subtitle: setName.isNotEmpty ? Text(setName) : null,
+                                                        onTap: () => Navigator.of(pickerCtx).pop(cardId),
+                                                      );
+                                                    },
+                                                  ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                });
+                              },
+                            );
+                            if (picked != null) setModalState(() => selected = (picked == '' ? null : picked));
+                          },
+                          child: InputDecorator(
+                            decoration: const InputDecoration(labelText: 'Select card', border: OutlineInputBorder()),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Builder(builder: (ctx2) {
+                                    String displayText;
+                                    if (selected == null || selected == '') {
+                                      displayText = 'None';
+                                    } else {
+                                      String? foundName;
+                                      for (final d in docs) {
+                                        final data = d.data() as Map<String, dynamic>;
+                                        final cardId = (data['cardId'] ?? d.id) as String;
+                                        if (cardId == selected) {
+                                          foundName = (data['name'] ?? cardId) as String;
+                                          break;
+                                        }
+                                      }
+                                      displayText = foundName ?? selected!;
+                                    }
+                                    return Text(displayText, overflow: TextOverflow.ellipsis);
+                                  }),
+                                ),
+                                const Icon(Icons.arrow_drop_down),
+                              ],
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -239,7 +358,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     final card = _bleService.getConnectedCard(id);
                     return ListTile(
                       title: Text(name.isEmpty ? 'Unknown device' : name),
-                      subtitle: Text(card == null || card.isEmpty ? 'No connected card' : 'Card: $card'),
+                      subtitle: _buildCardSubtitle(card),
                       onTap: () => _showDeviceModal(id, name),
                       trailing: ElevatedButton(
                         onPressed: () => _disconnectDevice(id, name),
@@ -260,7 +379,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   final card = persistedCard ?? _bleService.getConnectedCard(id);
                   return ListTile(
                     title: Text(name.isEmpty ? 'Unknown device' : name),
-                    subtitle: Text(card == null || card.isEmpty ? 'No connected card' : 'Card: $card'),
+                    subtitle: _buildCardSubtitle(card),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
