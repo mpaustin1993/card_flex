@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:card_flex/services/ble_service.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'dart:convert';
+import 'package:card_flex/services/firestore_service.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({Key? key}) : super(key: key);
@@ -15,6 +16,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
   final BleService _bleService = BleService();
   List<DiscoveredDevice> _bleDevices = [];
   List<String> _connectedDeviceIds = [];
+  StreamSubscription<QuerySnapshot>? _pairedDevicesSub;
+  List<Map<String, dynamic>> _pairedDevices = [];
   List<DiscoveredService> _services = [];
   StreamSubscription<List<String>>? _connectedIdsSub;
   bool _loading = false;
@@ -96,6 +99,17 @@ class _DevicesScreenState extends State<DevicesScreen> {
         _connectedDeviceIds = ids;
       });
     });
+    // subscribe to saved devices for display (optional)
+    try {
+      final fs = FirestoreService();
+      _pairedDevicesSub = fs.getPairedDevicesStream().listen((snap) {
+        setState(() {
+          _pairedDevices = snap.docs.map((d) => d.data() as Map<String, dynamic>).toList();
+        });
+      });
+    } catch (_) {
+      // user may not be authenticated; ignore
+    }
   }
 
   @override
@@ -139,6 +153,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   @override
   void dispose() {
     _connectedIdsSub?.cancel();
+    _pairedDevicesSub?.cancel();
     super.dispose();
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:card_flex/services/ble_service.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
+import 'package:card_flex/services/firestore_service.dart';
 
 class DeviceScannerScreen extends StatefulWidget {
   const DeviceScannerScreen({Key? key}) : super(key: key);
@@ -12,6 +13,7 @@ class DeviceScannerScreen extends StatefulWidget {
 
 class _DeviceScannerScreenState extends State<DeviceScannerScreen> {
   final BleService _bleService = BleService();
+  final FirestoreService _firestore = FirestoreService();
   List<DiscoveredDevice> _bleDevices = [];
   bool _loading = false;
   String? _lastMessage;
@@ -69,6 +71,11 @@ class _DeviceScannerScreenState extends State<DeviceScannerScreen> {
         setState(() => _lastMessage = 'Connection(${d.name}): ${state.connectionState}');
         if (state.connectionState == DeviceConnectionState.connected) {
           setState(() => _lastMessage = 'Connected to ${d.name}');
+          try {
+            await _firestore.savePairedDevice(d.id, d.name);
+          } catch (e) {
+            // ignore firestore failures for unauthenticated users
+          }
         }
         if (state.connectionState == DeviceConnectionState.disconnected) {
           setState(() => _lastMessage = 'Disconnected from ${d.name}');

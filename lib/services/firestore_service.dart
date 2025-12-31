@@ -183,4 +183,49 @@ class FirestoreService {
 
     return total;
   }
+
+  /// Save a paired device record under the user's document.
+  Future<void> savePairedDevice(String deviceId, String name) async {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw Exception('User not authenticated');
+
+    final docRef = _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('devices')
+        .doc(deviceId);
+
+    await docRef.set({
+      'deviceId': deviceId,
+      'name': name,
+      'savedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// Remove a paired device record.
+  Future<void> removePairedDevice(String deviceId) async {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw Exception('User not authenticated');
+
+    final docRef = _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('devices')
+        .doc(deviceId);
+
+    await docRef.delete();
+  }
+
+  /// Stream of the user's saved devices collection snapshots.
+  Stream<QuerySnapshot> getPairedDevicesStream() {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw Exception('User not authenticated');
+
+    return _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('devices')
+        .orderBy('savedAt', descending: true)
+        .snapshots();
+  }
 }
