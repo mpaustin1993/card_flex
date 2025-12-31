@@ -202,6 +202,41 @@ class FirestoreService {
     }, SetOptions(merge: true));
   }
 
+  /// Persist the currently assigned connected card id for a device.
+  /// If [cardId] is null the field will be set to null (cleared).
+  Future<void> saveConnectedCardForDevice(String deviceId, String? cardId) async {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw Exception('User not authenticated');
+
+    final docRef = _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('devices')
+        .doc(deviceId);
+
+    await docRef.set({
+      'connectedCardId': cardId,
+      'connectedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// Read the connected card id for the given device, or null if none.
+  Future<String?> getConnectedCardForDevice(String deviceId) async {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw Exception('User not authenticated');
+
+    final doc = await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('devices')
+        .doc(deviceId)
+        .get();
+
+    if (!doc.exists) return null;
+    final data = doc.data() as Map<String, dynamic>?;
+    return data == null ? null : (data['connectedCardId'] as String?);
+  }
+
   /// Remove a paired device record.
   Future<void> removePairedDevice(String deviceId) async {
     final userId = _auth.currentUser?.uid;

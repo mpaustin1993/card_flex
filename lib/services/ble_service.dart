@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 
 class BleService {
@@ -16,6 +17,7 @@ class BleService {
   final FlutterReactiveBle _ble = FlutterReactiveBle();
   final Set<String> _connectedDeviceIds = {};
   final Map<String, String> _deviceNames = {};
+  final Map<String, String?> _connectedCardByDevice = {};
   final Map<String, StreamSubscription<ConnectionStateUpdate>> _internalSubscriptions = {};
   late final StreamController<List<String>> _connectedDevicesController;
 
@@ -96,6 +98,18 @@ class BleService {
   /// Get a registered device name for [deviceId].
   String? deviceName(String deviceId) => _deviceNames[deviceId];
 
+  /// Get the currently assigned "connected card" for [deviceId], if any.
+  String? getConnectedCard(String deviceId) => _connectedCardByDevice[deviceId];
+
+  /// Set or clear the currently assigned "connected card" for [deviceId].
+  void setConnectedCard(String deviceId, String? cardId) {
+    if (cardId == null || cardId.isEmpty) {
+      _connectedCardByDevice.remove(deviceId);
+    } else {
+      _connectedCardByDevice[deviceId] = cardId;
+    }
+  }
+
   /// Stream of currently connected device IDs.
   Stream<List<String>> get connectedDeviceIdsStream => _connectedDevicesController.stream;
 
@@ -143,6 +157,15 @@ class BleService {
       deviceId: deviceId,
     );
     await _ble.writeCharacteristicWithResponse(characteristic, value: value);
+  }
+
+  /// Send a `cardId` string to the first writable characteristic exposed by the device.
+  /// Throws when no writable characteristic is found or the write fails.
+  Future<void> sendCardId(String deviceId, String cardId) async {
+    final qc = await findFirstWritableCharacteristic(deviceId, serviceUuid: _serviceUuid);
+    if (qc == null) throw Exception('No writable characteristic found for device $deviceId');
+    final bytes = utf8.encode(cardId);
+    await _ble.writeCharacteristicWithResponse(qc, value: bytes);
   }
 
   void dispose() {
