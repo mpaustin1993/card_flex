@@ -19,9 +19,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   List<String> _connectedDeviceIds = [];
   List<Map<String, dynamic>> _pairedDevices = [];
-
   StreamSubscription<List<String>>? _connectedIdsSub;
   StreamSubscription<QuerySnapshot>? _pairedDevicesSub;
+  final List<StreamSubscription> _connectionSubs = [];
 
   String? _lastMessage;
 
@@ -48,11 +48,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
   Future<void> _connectSavedDevice(String id, String name) async {
     try {
       _bleService.registerDeviceName(id, name);
-      _bleService.connect(id).listen((state) {
+      final sub = _bleService.connect(id).listen((state) {
+        if (!mounted) return;
         setState(() => _lastMessage = 'Connection($name): ${state.connectionState}');
       });
+      _connectionSubs.add(sub);
     } catch (e) {
-      setState(() => _lastMessage = 'Connect failed: $e');
+      if (mounted) setState(() => _lastMessage = 'Connect failed: $e');
     }
   }
 
@@ -78,6 +80,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void dispose() {
     _connectedIdsSub?.cancel();
     _pairedDevicesSub?.cancel();
+    for (final s in _connectionSubs) {
+      s.cancel();
+    }
     super.dispose();
   }
 
@@ -100,10 +105,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   const ListTile(title: Text('No connected devices'))
                 else
                   ..._connectedDeviceIds.map((id) {
-                    final name = _bleService.deviceName(id) ?? id;
+                    final name = _bleService.deviceName(id) ?? '';
                     return ListTile(
-                      title: Text(name.isEmpty ? id : name),
-                      subtitle: Text(id),
+                      title: Text(name.isEmpty ? 'Unknown device' : name),
                       trailing: ElevatedButton(
                         onPressed: () => _disconnectDevice(id, name),
                         child: const Text('Disconnect'),
@@ -117,11 +121,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 if (_pairedDevices.isEmpty) const ListTile(title: Text('No saved devices')),
                 ..._pairedDevices.map((doc) {
                   final id = (doc['deviceId'] ?? '') as String;
-                  final name = (doc['name'] ?? id) as String;
+                  final name = (doc['name'] ?? '') as String;
                   final connected = _connectedDeviceIds.contains(id);
                   return ListTile(
-                    title: Text(name.isEmpty ? id : name),
-                    subtitle: Text(id),
+                    title: Text(name.isEmpty ? 'Unknown device' : name),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

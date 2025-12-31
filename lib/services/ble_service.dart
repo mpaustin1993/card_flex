@@ -2,7 +2,12 @@ import 'dart:async';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 
 class BleService {
-  BleService._internal();
+  BleService._internal() {
+    _connectedDevicesController = StreamController<List<String>>.broadcast(onListen: () {
+      // emit the current connected device ids snapshot when a new listener subscribes
+      _connectedDevicesController.add(_connectedDeviceIds.toList());
+    });
+  }
 
   static final BleService _instance = BleService._internal();
 
@@ -12,7 +17,9 @@ class BleService {
   final Set<String> _connectedDeviceIds = {};
   final Map<String, String> _deviceNames = {};
   final Map<String, StreamSubscription<ConnectionStateUpdate>> _internalSubscriptions = {};
-  final StreamController<List<String>> _connectedDevicesController = StreamController.broadcast();
+  late final StreamController<List<String>> _connectedDevicesController;
+
+
 
   // Shared service UUID for CardFlex devices
   final Uuid _serviceUuid = Uuid.parse('4fafc201-1fb5-459e-8fcc-c5c9c331914b');
