@@ -14,9 +14,9 @@ class DevicesScreen extends StatefulWidget {
 class _DevicesScreenState extends State<DevicesScreen> {
   final BleService _bleService = BleService();
   List<DiscoveredDevice> _bleDevices = [];
-  DiscoveredDevice? _connectedDevice;
+  List<String> _connectedDeviceIds = [];
   List<DiscoveredService> _services = [];
-  StreamSubscription<ConnectionStateUpdate>? _connectionSub;
+  StreamSubscription<List<String>>? _connectedIdsSub;
   bool _loading = false;
   String? _lastMessage;
 
@@ -57,12 +57,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
   Future<void> _connectToDevice(DiscoveredDevice d) async {
     setState(() {
       _lastMessage = 'Connecting to ${d.name}...';
-      _connectedDevice = null;
-      _services = [];
     });
 
     try {
-      // Ensure BLE adapter is ready before connecting
       final ready = await _bleService.ensureBleReady();
       if (!ready) {
         setState(() {
@@ -71,27 +68,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
         return;
       }
 
-      // subscribe to connection updates
-      _connectionSub = _bleService.connect(d.id).listen((state) async {
+      _bleService.registerDeviceName(d.id, d.name);
+      _bleService.connect(d.id).listen((state) async {
         setState(() => _lastMessage = 'Connection(${d.name}): ${state.connectionState}');
-        if (state.connectionState == DeviceConnectionState.connected) {
-          // mark connected device
-          setState(() => _connectedDevice = d);
-          // discover services
-          try {
-            final services = await _bleService.discoverServices(d.id);
-            setState(() => _services = services);
-          } catch (e) {
-            setState(() => _lastMessage = 'Service discovery failed: $e');
-          }
-        }
-        if (state.connectionState == DeviceConnectionState.disconnected) {
-          // clear connected state
-          setState(() {
-            _connectedDevice = null;
-            _services = [];
-          });
-        }
       });
     } catch (e) {
       setState(() => _lastMessage = 'BLE connect failed: $e');
@@ -99,9 +78,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 
   Future<void> _disconnect() async {
-    await _connectionSub?.cancel();
+    for (final id in _connectedDeviceIds) {
+      await _bleService.disconnect(id);
+    }
     setState(() {
-      _connectedDevice = null;
+      _connectedDeviceIds = [];
       _services = [];
       _lastMessage = 'Disconnected';
     });
@@ -110,7 +91,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
   @override
   void initState() {
     super.initState();
-    _scan();
+    _connectedIdsSub = _bleService.connectedDeviceIdsStream.listen((ids) {
+      setState(() {
+        _connectedDeviceIds = ids;
+      });
+    });
   }
 
   @override
@@ -120,42 +105,40 @@ class _DevicesScreenState extends State<DevicesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              ElevatedButton.icon(
-                onPressed: _loading ? null : _scan,
-                icon: const Icon(Icons.search),
-                label: const Text('Scan Devices'),
-              ),
-              const SizedBox(width: 12),
-              if (_loading) const CircularProgressIndicator(),
-              const SizedBox(width: 12),
-            ],
-          ),
           const SizedBox(height: 12),
           if (_lastMessage != null) Text(_lastMessage!),
           const SizedBox(height: 12),
           Expanded(
-              child: _bleDevices.isEmpty
-                  ? const Center(child: Text('No BLE devices found'))
-                  : ListView.separated(
-                      itemCount: _bleDevices.length,
-                      separatorBuilder: (_, __) => const Divider(),
-                      itemBuilder: (context, index) {
-                        final d = _bleDevices[index];
-                        return ListTile(
-                          title: Text(d.name.isEmpty ? d.id : d.name),
-                          subtitle: Text(d.id),
-                          trailing: ElevatedButton(
-                            onPressed: () => _connectToDevice(d),
-                            child: const Text('Connect'),
-                          ),
-                        );
-                      },
-                    ),
+            child: _connectedDeviceIds.isEmpty
+                ? const Center(child: Text('No connected devices'))
+                : ListView.separated(
+                    itemCount: _connectedDeviceIds.length,
+                    separatorBuilder: (_, __) => const Divider(),
+                    itemBuilder: (context, index) {
+                      final id = _connectedDeviceIds[index];
+                      final name = _bleService.deviceName(id) ?? id;
+                      return ListTile(
+                        title: Text(name.isEmpty ? id : name),
+                        subtitle: Text(id),
+                        trailing: ElevatedButton(
+                          onPressed: () async {
+                            await _bleService.disconnect(id);
+                            setState(() => _lastMessage = 'Disconnected $name');
+                          },
+                          child: const Text('Disconnect'),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _connectedIdsSub?.cancel();
+    super.dispose();
   }
 }

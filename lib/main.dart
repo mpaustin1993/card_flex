@@ -10,6 +10,7 @@ import 'screens/auth/login.dart';
 import 'screens/collection/card_scanner_screen.dart';
 import 'screens/collection/collection_screen.dart';
 import 'screens/devices/devices_screen.dart';
+import 'screens/devices/device_scanner_screen.dart';
 import 'services/firestore_service.dart';
 import 'package:card_flex/services/logger.dart';
 
@@ -97,6 +98,7 @@ class MyApp extends StatelessWidget {
       routes: {
         '/login': (context) => const Login(),
         '/card-scanner': (context) => const CardScannerScreen(),
+        '/device-scanner': (context) => const DeviceScannerScreen(),
       },
     );
   }
@@ -165,7 +167,15 @@ class _MyHomePageState extends State<MyHomePage> {
               tooltip: 'Scan Card',
               child: const Icon(Icons.add),
             )
-          : null,
+          : _selectedIndex == 0
+              ? FloatingActionButton(
+                  onPressed: () {
+                    Navigator.of(context).pushNamed('/device-scanner');
+                  },
+                  tooltip: 'Add Devices',
+                  child: const Icon(Icons.add),
+                )
+              : null,
       bottomNavigationBar: BottomNavigationBar(
         items: const <BottomNavigationBarItem>[
           BottomNavigationBarItem(

@@ -9,6 +9,10 @@ class BleService {
   factory BleService() => _instance;
 
   final FlutterReactiveBle _ble = FlutterReactiveBle();
+  final Set<String> _connectedDeviceIds = {};
+  final Map<String, String> _deviceNames = {};
+  final Map<String, StreamSubscription<ConnectionStateUpdate>> _internalSubscriptions = {};
+  final StreamController<List<String>> _connectedDevicesController = StreamController.broadcast();
 
   // Shared service UUID for CardFlex devices
   final Uuid _serviceUuid = Uuid.parse('4fafc201-1fb5-459e-8fcc-c5c9c331914b');
@@ -59,7 +63,41 @@ class BleService {
   }
 
   Stream<ConnectionStateUpdate> connect(String deviceId) {
-    return _ble.connectToDevice(id: deviceId, connectionTimeout: const Duration(seconds: 10));
+    final stream = _ble.connectToDevice(id: deviceId, connectionTimeout: const Duration(seconds: 10)).asBroadcastStream();
+
+    // keep an internal subscription to update connected device state
+    _internalSubscriptions[deviceId]?.cancel();
+    final sub = stream.listen((update) {
+      if (update.connectionState == DeviceConnectionState.connected) {
+        _connectedDeviceIds.add(deviceId);
+        _connectedDevicesController.add(_connectedDeviceIds.toList());
+      } else if (update.connectionState == DeviceConnectionState.disconnected) {
+        _connectedDeviceIds.remove(deviceId);
+        _connectedDevicesController.add(_connectedDeviceIds.toList());
+      }
+    });
+    _internalSubscriptions[deviceId] = sub;
+
+    return stream;
+  }
+
+  /// Register an optional human-friendly name for a device ID so UI can display it.
+  void registerDeviceName(String deviceId, String name) {
+    if (name.isNotEmpty) _deviceNames[deviceId] = name;
+  }
+
+  /// Get a registered device name for [deviceId].
+  String? deviceName(String deviceId) => _deviceNames[deviceId];
+
+  /// Stream of currently connected device IDs.
+  Stream<List<String>> get connectedDeviceIdsStream => _connectedDevicesController.stream;
+
+  /// Disconnects internal subscription for [deviceId], causing the connection stream to be cancelled.
+  Future<void> disconnect(String deviceId) async {
+    await _internalSubscriptions[deviceId]?.cancel();
+    _internalSubscriptions.remove(deviceId);
+    _connectedDeviceIds.remove(deviceId);
+    _connectedDevicesController.add(_connectedDeviceIds.toList());
   }
 
   /// Discover GATT services and characteristics on the device.
@@ -101,6 +139,10 @@ class BleService {
   }
 
   void dispose() {
-    // Nothing to dispose on the FlutterReactiveBle instance itself here
+    for (final s in _internalSubscriptions.values) {
+      s.cancel();
+    }
+    _internalSubscriptions.clear();
+    _connectedDevicesController.close();
   }
 }
