@@ -93,9 +93,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 12),
-          if (_lastMessage != null) Text(_lastMessage!),
-          const SizedBox(height: 12),
           Expanded(
             child: ListView(
               children: [
