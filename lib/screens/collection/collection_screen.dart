@@ -187,25 +187,49 @@ class _CollectionScreenState extends State<CollectionScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(12),
-                        ),
-                        child: card['imageUrl'] != null
-                            ? Image.network(
-                                card['imageUrl'],
-                                fit: BoxFit.cover,
-                                loadingBuilder: (context, child, loadingProgress) {
-                                  if (loadingProgress == null) return child;
-                                  return const Center(
-                                    child: CircularProgressIndicator(),
-                                  );
+                      child: Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(12),
+                            ),
+                            child: card['imageUrl'] != null
+                                ? Image.network(
+                                    card['imageUrl'],
+                                    fit: BoxFit.cover,
+                                    loadingBuilder: (context, child, loadingProgress) {
+                                      if (loadingProgress == null) return child;
+                                      return const Center(
+                                        child: CircularProgressIndicator(),
+                                      );
+                                    },
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return const Icon(Icons.error);
+                                    },
+                                  )
+                                : const Icon(Icons.image_not_supported),
+                          ),
+                          // Top-right delete button overlay
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.white),
+                                onPressed: () async {
+                                  await _deleteCard();
                                 },
-                                errorBuilder: (context, error, stackTrace) {
-                                  return const Icon(Icons.error);
-                                },
-                              )
-                            : const Icon(Icons.image_not_supported),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black45,
+                                  shape: const CircleBorder(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Padding(

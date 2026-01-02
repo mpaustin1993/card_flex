@@ -73,6 +73,12 @@ class CardScannerService {
         .toList();
   }
 
+  String _capitalizeFirstLetter(String s) {
+    final t = s.trim();
+    if (t.isEmpty) return t;
+    return t[0].toUpperCase() + t.substring(1).toLowerCase();
+  }
+
   String? _extractReleaseYearFromLines(List<String> lines) {
     String? releaseYear;
     final yearReg = RegExp(r"(19|20)\d{2}");
@@ -104,7 +110,7 @@ class CardScannerService {
 
   String? _extractIllustratorFromLines(List<String> lines) {
     String? illustrator;
-    final illustratorReg = RegExp(r"Illus\.\s*(.+)", caseSensitive: false);
+    final illustratorReg = RegExp(r"\b(?:Illus|Ilus|llus|lus)\.?\s*(.+)", caseSensitive: false);
     for (var line in lines) {
       final im = illustratorReg.firstMatch(line);
       if (im != null && im.groupCount >= 1) {
@@ -147,6 +153,14 @@ class CardScannerService {
       // Extract card name
       final cardName = extractCardName(ocrText);
       Logger.debug('Extracted card name: $cardName');
+      // If we couldn't extract a plausible card name, prompt a rescan
+      if (cardName.trim().isEmpty) {
+        Logger.info('No card name extracted from OCR; requesting rescan');
+        return null;
+      }
+
+      // Display name: only first letter uppercased, rest lowercase
+      final displayName = _capitalizeFirstLetter(cardName);
 
       // Parse and extract details from OCR text using helpers
       final nonEmpty = _parseNonEmptyLines(ocrText);
@@ -159,7 +173,7 @@ class CardScannerService {
       Logger.info('extracted illustrator=$illustrator');
 
       final result = <String, dynamic>{
-        'name': cardName,
+        'name': displayName,
         'releaseYear': releaseYear,
         'expansionAmount': expansionAmount,
         'illustrator': illustrator,
@@ -191,56 +205,63 @@ class CardScannerService {
                     result['cardmarketCards'] = res;
                     Logger.info('Cardmarket search returned: $res');
 
-                    // Try to pick the best candidate from the Cardmarket response
-                    dynamic candidate;
-                    if (res == null) {
-                      candidate = null;
-                    } else if (res is List && res.isNotEmpty) {
-                      candidate = res[0];
+                    // Normalize candidates from response (could be List, or Map with 'data'/'cards').
+                    final List<Map<String, dynamic>> candidates = [];
+                    if (res is List) {
+                      for (final r in res) {
+                        if (r is Map<String, dynamic>) candidates.add(Map<String, dynamic>.from(r));
+                      }
                     } else if (res is Map) {
-                      if (res['data'] is List && (res['data'] as List).isNotEmpty) {
-                        candidate = res['data'][0];
-                      } else if (res['cards'] is List && (res['cards'] as List).isNotEmpty) {
-                        candidate = res['cards'][0];
+                      if (res['data'] is List) {
+                        for (final r in (res['data'] as List)) {
+                          if (r is Map<String, dynamic>) candidates.add(Map<String, dynamic>.from(r));
+                        }
+                      } else if (res['cards'] is List) {
+                        for (final r in (res['cards'] as List)) {
+                          if (r is Map<String, dynamic>) candidates.add(Map<String, dynamic>.from(r));
+                        }
                       } else {
-                        candidate = res;
+                        candidates.add(Map<String, dynamic>.from(res));
                       }
                     }
 
-                    // If we have a candidate map, map it into the shape expected
-                    // by FirestoreService.addCardToCollection and attempt to save it.
-                    if (candidate is Map<String, dynamic>) {
+                    if (candidates.length == 1) {
+                      final candidate = candidates[0];
                       final cardData = <String, dynamic>{};
-
-                      // Map fields from Cardmarket's `data` object shape.
                       cardData['id'] = candidate['id']?.toString() ?? '${episodeId}_$lowerName';
-                      cardData['name'] = candidate['name'] ?? cardName;
-
-                      // Cardmarket provides a single `image` URL; use it for both sizes.
+                      cardData['name'] = candidate['name'] ?? displayName;
                       final imageUrl = candidate['image'] ?? candidate['image_url'] ?? candidate['imageUrl'];
-                      cardData['images'] = {
-                        'small': imageUrl,
-                        'large': imageUrl,
-                      };
-
-                      // Episode/expansion info sits under `episode` in the response.
-                      cardData['set'] = {
-                        'name': candidate['episode']?['name'] ?? episodeId,
-                        'id': candidate['episode']?['id'] ?? episodeId,
-                      };
-
+                      cardData['images'] = {'small': imageUrl, 'large': imageUrl};
+                      cardData['set'] = {'name': candidate['episode']?['name'] ?? episodeId, 'id': candidate['episode']?['id'] ?? episodeId};
                       cardData['rarity'] = candidate['rarity'];
                       cardData['types'] = candidate['types'];
                       cardData['hp'] = candidate['hp'];
                       cardData['supertype'] = candidate['supertype'];
                       cardData['subtypes'] = candidate['subtypes'];
-
-                      // Do NOT automatically add the card to Firestore here.
-                      // Instead expose the mapped `cardData` so the UI can add
-                      // the card when the user taps the Add Collection button.
                       result['cardToAdd'] = cardData;
                       result['canAddToCollection'] = true;
                       Logger.info('Card candidate ready to add: ${cardData['id']}');
+                    } else if (candidates.length > 1) {
+                      // Map each raw candidate into the shape the UI/collector expects
+                      final mapped = <Map<String, dynamic>>[];
+                      for (final c in candidates) {
+                        final m = <String, dynamic>{};
+                        m['id'] = c['id']?.toString() ?? '${episodeId}_${(c['name'] ?? '').toString().toLowerCase()}';
+                        m['name'] = c['name'] ?? displayName;
+                        final img = c['image'] ?? c['image_url'] ?? c['imageUrl'];
+                        m['images'] = {'small': img, 'large': img};
+                        m['set'] = {'name': c['episode']?['name'] ?? episodeId, 'id': c['episode']?['id'] ?? episodeId};
+                        m['rarity'] = c['rarity'];
+                        m['types'] = c['types'];
+                        m['hp'] = c['hp'];
+                        m['supertype'] = c['supertype'];
+                        m['subtypes'] = c['subtypes'];
+                        mapped.add(m);
+                      }
+                      result['multipleCandidates'] = true;
+                      result['candidateCount'] = candidates.length;
+                      result['candidates'] = mapped;
+                      Logger.info('Multiple cardmarket candidates found: ${candidates.length}');
                     }
                   }
                 } catch (e) {
@@ -254,15 +275,124 @@ class CardScannerService {
           }
             }
 
-        // If expansionAmount couldn't be extracted, try to resolve artist id by illustrator name
-        if (expansionAmount == null && illustrator != null && illustrator.isNotEmpty) {
+        // If expansion wasn't resolved, try resolving the illustrator to an
+        // artist id in Firestore. If neither expansion nor artist id can be
+        // resolved, ask the user to rescan.
+        final hasExpansion = result.containsKey('expansion') && result['expansion'] != null;
+        String? artistId;
+        if (!hasExpansion) {
+          if (illustrator != null && illustrator.trim().isNotEmpty) {
+            try {
+              final firestore = FirestoreService();
+              artistId = await firestore.getArtistIdByName(illustrator);
+              result['artistId'] = artistId;
+              Logger.info('Artist lookup: illustrator=$illustrator artistId=$artistId');
+            } catch (e) {
+              Logger.debug('Artist lookup failed: $e');
+            }
+          }
+        }
+
+        // If we found an artist id and have a Cardmarket client, try
+        // searching Cardmarket by card name + artist id to surface a candidate.
+        if (!hasExpansion && artistId != null && _cardmarketClient != null) {
           try {
-            final firestore = FirestoreService();
-            final artistId = await firestore.getArtistIdByName(illustrator);
-            result['artistId'] = artistId;
-            Logger.info('Artist lookup: illustrator=$illustrator artistId=$artistId');
+            final lowerName = displayName.toLowerCase();
+            final res = await _cardmarketClient!.get('/pokemon/cards',
+                queryParameters: {'search': lowerName, 'artist_id': artistId});
+            result['cardmarketCards'] = res;
+            Logger.info('Cardmarket search by artist returned: $res');
+
+            final List<Map<String, dynamic>> candidates = [];
+            if (res is List) {
+              for (final r in res) {
+                if (r is Map<String, dynamic>) candidates.add(Map<String, dynamic>.from(r));
+              }
+            } else if (res is Map) {
+              if (res['data'] is List) {
+                for (final r in (res['data'] as List)) {
+                  if (r is Map<String, dynamic>) candidates.add(Map<String, dynamic>.from(r));
+                }
+              } else if (res['cards'] is List) {
+                for (final r in (res['cards'] as List)) {
+                  if (r is Map<String, dynamic>) candidates.add(Map<String, dynamic>.from(r));
+                }
+              } else {
+                candidates.add(Map<String, dynamic>.from(res));
+              }
+            }
+
+            if (candidates.length == 1) {
+              final candidate = candidates[0];
+              final cardData = <String, dynamic>{};
+              final episodeId = candidate['episode']?['id']?.toString() ?? 'artist_${artistId}';
+              cardData['id'] = candidate['id']?.toString() ?? '${episodeId}_$lowerName';
+              cardData['name'] = candidate['name'] ?? displayName;
+
+              final imageUrl = candidate['image'] ?? candidate['image_url'] ?? candidate['imageUrl'];
+              cardData['images'] = {
+                'small': imageUrl,
+                'large': imageUrl,
+              };
+
+              cardData['set'] = {
+                'name': candidate['episode']?['name'] ?? episodeId,
+                'id': candidate['episode']?['id'] ?? episodeId,
+              };
+
+              cardData['rarity'] = candidate['rarity'];
+              cardData['types'] = candidate['types'];
+              cardData['hp'] = candidate['hp'];
+              cardData['supertype'] = candidate['supertype'];
+              cardData['subtypes'] = candidate['subtypes'];
+              cardData['artistId'] = artistId;
+
+              result['cardToAdd'] = cardData;
+              result['canAddToCollection'] = true;
+              Logger.info('Card candidate ready to add (artist search): ${cardData['id']}');
+            } else if (candidates.length > 1) {
+              final mapped = <Map<String, dynamic>>[];
+              for (final c in candidates) {
+                final m = <String, dynamic>{};
+                final epId = c['episode']?['id']?.toString() ?? 'artist_${artistId}';
+                m['id'] = c['id']?.toString() ?? '${epId}_${(c['name'] ?? '').toString().toLowerCase()}';
+                m['name'] = c['name'] ?? displayName;
+                final img = c['image'] ?? c['image_url'] ?? c['imageUrl'];
+                m['images'] = {'small': img, 'large': img};
+                m['set'] = {'name': c['episode']?['name'] ?? epId, 'id': c['episode']?['id'] ?? epId};
+                m['rarity'] = c['rarity'];
+                m['types'] = c['types'];
+                m['hp'] = c['hp'];
+                m['supertype'] = c['supertype'];
+                m['subtypes'] = c['subtypes'];
+                m['artistId'] = artistId;
+                mapped.add(m);
+              }
+              result['multipleCandidates'] = true;
+              result['candidateCount'] = candidates.length;
+              result['candidates'] = mapped;
+              Logger.info('Multiple cardmarket candidates found (artist search): ${candidates.length}');
+            }
           } catch (e) {
-            Logger.debug('Artist lookup failed: $e');
+            Logger.debug('Cardmarket artist search failed: $e');
+          }
+        }
+
+        if (!hasExpansion && (artistId == null)) {
+          Logger.info('Neither expansion nor artist found; requesting rescan');
+          return null;
+        }
+
+        // If we have a card candidate and an artist id, attach it and prefer
+        // the displayName when mapping the candidate's name.
+        if (result.containsKey('cardToAdd') && result['cardToAdd'] is Map<String, dynamic>) {
+          final cardData = result['cardToAdd'] as Map<String, dynamic>;
+          if (cardData['name'] == null || (cardData['name'] as String).trim().isEmpty) {
+            cardData['name'] = displayName;
+          }
+          if (result.containsKey('artistId') && result['artistId'] != null) {
+            cardData['artistId'] = result['artistId'];
+            Logger.info('Attaching artistId to cardToAdd: ${result['artistId']}');
           }
         }
 

@@ -20,6 +20,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
   bool _isProcessing = false;
   File? _selectedImage;
   Map<String, dynamic>? _scannedCard;
+  int? _selectedCandidateIndex;
 
   Future<void> _pickImage(ImageSource source) async {
     try {
@@ -49,11 +50,19 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
               backgroundColor: Colors.orange,
             ),
           );
+          setState(() {
+            _selectedImage = null;
+            _scannedCard = null;
+          });
         }
       }
     } catch (e) {
       setState(() {
         _isProcessing = false;
+      });
+      setState(() {
+        _selectedImage = null;
+        _scannedCard = null;
       });
       
       if (mounted) {
@@ -71,7 +80,43 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
     if (_scannedCard == null) return;
 
     try {
-      // If scanner produced a candidate, prefer using the scanner helper.
+      // If multiple candidates were returned, require the user to select one.
+      if (_scannedCard?['multipleCandidates'] == true) {
+        if (_selectedCandidateIndex == null) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Please select a card from the candidates before adding.'),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+          return;
+        }
+
+        final candidate = (_scannedCard?['candidates'] as List).elementAt(_selectedCandidateIndex!) as Map<String, dynamic>;
+        final success = await _scannerService.addCandidateToCollection(candidate);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(success ? 'Card added to your collection!' : 'Failed to add card'),
+              backgroundColor: success ? Colors.green : Colors.red,
+            ),
+          );
+        }
+
+        if (success && mounted) {
+          setState(() {
+            _selectedImage = null;
+            _scannedCard = null;
+            _selectedCandidateIndex = null;
+          });
+          Navigator.pop(context, true);
+        }
+        return;
+      }
+
+      // Otherwise, if scanner produced a candidate, prefer using the scanner helper.
       final canAdd = _scannedCard?['canAddToCollection'] == true;
       final candidate = _scannedCard?['cardToAdd'] as Map<String, dynamic>?;
 
@@ -195,10 +240,35 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // If Cardmarket returned matches, prefer showing their image (png)
-                        if (_scannedCard!['cardmarketCards'] != null) ...[
+                        if (_scannedCard!['cardmarketCards'] != null || _scannedCard!['multipleCandidates'] == true) ...[
                           (() {
-                            final cm = _scannedCard!['cardmarketCards'];
+                            // If we have multiple mapped candidates, prefer the selected
+                            // candidate's image. Otherwise fall back to Cardmarket raw.
                             try {
+                              if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) {
+                                final list = _scannedCard!['candidates'] as List;
+                                final idx = _selectedCandidateIndex ?? 0;
+                                if (idx < list.length) {
+                                  final sel = list[idx] as Map<String, dynamic>;
+                                  final imageUrl = sel['images']?['large'] ?? sel['images']?['small'];
+                                  if (imageUrl != null && imageUrl.isNotEmpty) {
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 12.0),
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        height: 320,
+                                        child: Image.network(
+                                          imageUrl,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              }
+
+                              final cm = _scannedCard!['cardmarketCards'];
                               final first = CardmarketResponseParser.extractFirstCard(cm);
                               final imageUrl = first != null ? first['image'] as String? : null;
                               if (imageUrl != null && imageUrl.isNotEmpty) {
@@ -230,11 +300,16 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                         const SizedBox(height: 8),
 
                         // Cardmarket-provided metadata (rarity + USD market price)
-                        if (_scannedCard!['cardmarketCards'] != null) ...[
+                        if (_scannedCard!['cardmarketCards'] != null || _scannedCard!['multipleCandidates'] == true) ...[
                           (() {
-                            final cm = _scannedCard!['cardmarketCards'];
                             try {
-                              final first = CardmarketResponseParser.extractFirstCard(cm);
+                              Map<String, dynamic>? first;
+                              if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) {
+                                final list = _scannedCard!['candidates'] as List;
+                                final idx = _selectedCandidateIndex ?? 0;
+                                if (idx < list.length) first = Map<String, dynamic>.from(list[idx]);
+                              }
+                              first ??= CardmarketResponseParser.extractFirstCard(_scannedCard!['cardmarketCards']);
                               final rarity = first != null ? (first['rarity']?.toString() ?? '') : '';
                               // Extract series and expansion names
                               String? seriesName;
@@ -268,6 +343,52 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                               return const SizedBox.shrink();
                             }
                           })(),
+                        ],
+                        // If multiple candidates available, show a horizontal selector
+                        if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) ...[
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 120,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: (_scannedCard!['candidates'] as List).length,
+                              separatorBuilder: (_, __) => const SizedBox(width: 8),
+                              itemBuilder: (context, idx) {
+                                final item = (_scannedCard!['candidates'] as List)[idx] as Map<String, dynamic>;
+                                final img = item['images']?['small'] as String?;
+                                final selected = _selectedCandidateIndex == idx;
+                                return GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedCandidateIndex = idx;
+                                    });
+                                  },
+                                  child: Container(
+                                    width: 160,
+                                    padding: const EdgeInsets.all(6),
+                                    decoration: BoxDecoration(
+                                      border: Border.all(color: selected ? Theme.of(context).colorScheme.primary : Colors.grey.shade300, width: selected ? 2 : 1),
+                                      borderRadius: BorderRadius.circular(8),
+                                      color: Colors.white,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: img != null && img.isNotEmpty
+                                              ? Image.network(img, fit: BoxFit.cover, width: double.infinity, errorBuilder: (_, __, ___) => const Icon(Icons.error))
+                                              : const Icon(Icons.image_not_supported),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(item['name'] ?? 'Unknown', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                        Text(item['set']?['name'] ?? 'Unknown', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
                         ],
                       ],
                     ),
