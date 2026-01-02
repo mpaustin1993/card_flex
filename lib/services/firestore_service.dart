@@ -237,6 +237,58 @@ class FirestoreService {
     return data == null ? null : (data['connectedCardId'] as String?);
   }
 
+  /// Lookup an artist document by its display `name` and return the
+  /// document id if found, or null otherwise.
+  Future<String?> getArtistIdByName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return null;
+
+    try {
+      // First try exact match on `name` field
+      var query = await _firestore
+          .collection('artists')
+          .where('name', isEqualTo: trimmed)
+          .limit(1)
+          .get();
+
+      if (query.docs.isNotEmpty) {
+        final id = query.docs.first.id;
+        Logger.info('getArtistIdByName exact match: name=$trimmed id=$id');
+        return id;
+      }
+
+      // If an indexed lowercase name field exists, try that
+      final lower = trimmed.toLowerCase();
+      query = await _firestore
+          .collection('artists')
+          .where('name_lower', isEqualTo: lower)
+          .limit(1)
+          .get();
+
+      if (query.docs.isNotEmpty) {
+        final id = query.docs.first.id;
+        Logger.info('getArtistIdByName lower match: name_lower=$lower id=$id');
+        return id;
+      }
+
+      // As a last resort, fetch a small snapshot and compare locally
+      // (this may be heavier depending on collection size).
+      final all = await _firestore.collection('artists').get();
+      for (final doc in all.docs) {
+        final data = doc.data();
+        final n = (data['name'] ?? '').toString();
+        if (n.toLowerCase() == lower) {
+          Logger.info('getArtistIdByName local compare match: name=$n id=${doc.id}');
+          return doc.id;
+        }
+      }
+    } catch (e) {
+      Logger.debug('getArtistIdByName failed: $e');
+    }
+
+    return null;
+  }
+
   /// Remove a paired device record.
   Future<void> removePairedDevice(String deviceId) async {
     final userId = _auth.currentUser?.uid;

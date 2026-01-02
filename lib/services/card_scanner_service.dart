@@ -102,6 +102,19 @@ class CardScannerService {
     return expansionAmount;
   }
 
+  String? _extractIllustratorFromLines(List<String> lines) {
+    String? illustrator;
+    final illustratorReg = RegExp(r"Illus\.\s*(.+)", caseSensitive: false);
+    for (var line in lines) {
+      final im = illustratorReg.firstMatch(line);
+      if (im != null && im.groupCount >= 1) {
+        illustrator = im.group(1)?.trim();
+        break;
+      }
+    }
+    return illustrator;
+  }
+
   Future<Map<String, dynamic>?> _lookupExpansion(int ry, int ea) async {
     // First try Firestore lookup as before
     final firestore = FirestoreService();
@@ -142,11 +155,14 @@ class CardScannerService {
       Logger.info('extracted releaseYear=$releaseYear');
       final expansionAmount = _extractExpansionAmountFromLines(nonEmpty);
       Logger.info('extracted expansionAmount=$expansionAmount');
+      final illustrator = _extractIllustratorFromLines(nonEmpty);
+      Logger.info('extracted illustrator=$illustrator');
 
       final result = <String, dynamic>{
         'name': cardName,
         'releaseYear': releaseYear,
         'expansionAmount': expansionAmount,
+        'illustrator': illustrator,
         'rawText': ocrText,
       };
 
@@ -235,6 +251,18 @@ class CardScannerService {
               Logger.debug('No expansion found for $ry / $ea');
               result['expansion'] = null;
             }
+          }
+            }
+
+        // If expansionAmount couldn't be extracted, try to resolve artist id by illustrator name
+        if (expansionAmount == null && illustrator != null && illustrator.isNotEmpty) {
+          try {
+            final firestore = FirestoreService();
+            final artistId = await firestore.getArtistIdByName(illustrator);
+            result['artistId'] = artistId;
+            Logger.info('Artist lookup: illustrator=$illustrator artistId=$artistId');
+          } catch (e) {
+            Logger.debug('Artist lookup failed: $e');
           }
         }
 
