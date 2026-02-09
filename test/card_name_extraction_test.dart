@@ -52,4 +52,107 @@ Some other text
     final name = CardScannerService.extractCardNameFromText(ocr);
     expect(name, 'Lugia');
   });
+
+  test('Extracts VMAX card names despite being uppercase', () {
+    const ocr = '''STAGE 1
+Charizard VMAX
+330 HP
+Fire type
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Charizard VMAX');
+  });
+
+  test('Extracts GX card names', () {
+    const ocr = '''BASIC
+Mewtwo GX
+190 HP
+Psychic type
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Mewtwo GX');
+  });
+
+  test('Extracts names with digits like Porygon2', () {
+    const ocr = '''STAGE 1
+Evolves from Porygon
+Porygon2
+80 HP
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Porygon2');
+  });
+
+  test('Extracts names with dots like Mr. Mime', () {
+    const ocr = '''BASIC
+Mr. Mime
+80 HP
+Psychic type
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Mr. Mime');
+  });
+
+  test('Extracts VSTAR card names', () {
+    const ocr = '''STAGE 1
+Arceus VSTAR
+280 HP
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Arceus VSTAR');
+  });
+
+  test('Extracts EX card names (lowercase ex)', () {
+    const ocr = '''BASIC
+Koraidon ex
+230 HP
+Fighting type
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Koraidon ex');
+  });
+
+  test('Extracts Nidoran♀ with gender symbol', () {
+    const ocr = '''BASIC
+Nidoran♀
+60 HP
+Poison type
+30
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Nidoran♀');
+  });
+
+  test('Extracts Nidoran♂ with gender symbol', () {
+    const ocr = '''BASIC
+Nidoran♂
+60 HP
+Poison type
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Nidoran♂');
+  });
+
+  test('Does not extract pure numbers like 30 as a name', () {
+    const ocr = '''BASIC
+30
+40
+retreat cost
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    // Should fall back, not return "30"
+    expect(name, isNot('30'));
+    expect(name, isNot('40'));
+  });
+
+  test('Extracts Porygon2 even with numeric lines present', () {
+    const ocr = '''STAGE 1
+Evolves from Porygon
+Porygon2
+80 HP
+30
+''';
+    final name = CardScannerService.extractCardNameFromText(ocr);
+    expect(name, 'Porygon2');
+  });
 }

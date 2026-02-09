@@ -32,33 +32,70 @@ class CardScannerService {
     // Heuristic extraction:
     // - Split into non-empty lines
     // - Skip lines that are clearly headers/labels (STAGE, Evolves from, HP, Illus, etc.)
-    // - Return the first short alphabetic-ish line (typical card name like "Beedrill")
+    // - Return the first short line that looks like a card name
     final nonEmpty = ocrText
         .split('\n')
         .map((l) => l.trim())
         .where((l) => l.isNotEmpty)
         .toList();
 
-    final skipKeywords = RegExp(r"\b(stage|evolves|evolves from|hp|illus|put|attack|attacks|retreat|weakness|resistance|pokemon|pokémon|lv\.|#|copyright|©)\b",
+    final skipKeywords = RegExp(
+        r"\b(stage|evolves|evolves from|hp|illus|put|attack|attacks|retreat|weakness|resistance|pokemon|pokémon|lv\.|#|copyright|©|flip|coin|damage|energy|power|ability)\b",
         caseSensitive: false);
 
-    final namePattern = RegExp(r"^[A-Za-zÀ-ÖØ-öø-ÿ'\- ]{2,40}$");
+    // Known Pokemon card name suffixes that are ALL-UPPERCASE and should not
+    // be discarded by the uppercase filter.
+    final knownSuffixes = RegExp(
+        r"\b(V|VMAX|VSTAR|VStar|GX|EX|ex|TAG TEAM|BREAK|LEGEND|LV\.?\s*X|Prism Star|Radiant|Prime)\b",
+        caseSensitive: false);
 
-    for (var line in nonEmpty) {
-      if (line.length > 40) continue; // likely descriptive
+    // Allow alphanumeric names (e.g. "Porygon2", "Mr. Mime", "Ho-Oh", "Farfetch'd")
+    // Also allow ♀♂☆ for Nidoran♀, Nidoran♂, etc.
+    // Lookahead requires at least one letter so pure-number lines (e.g. "30") are skipped.
+    final namePattern = RegExp(r"^(?=.*[A-Za-zÀ-ÖØ-öø-ÿ])[A-Za-zÀ-ÖØ-öø-ÿ0-9♀♂☆'\-\. ]{2,45}$");
+
+    // Only search the first portion of lines — card names are always near the
+    // top of the card. Searching further risks matching illustrator names,
+    // attack descriptions, etc.
+    final searchLimit = nonEmpty.length < 8 ? nonEmpty.length : 8;
+
+    for (var i = 0; i < searchLimit; i++) {
+      final line = nonEmpty[i];
+      if (line.length > 45) continue; // likely descriptive
       if (skipKeywords.hasMatch(line)) continue;
       final trimmed = line.trim();
 
-      // Skip lines that are ALL UPPERCASE — often headers or labels (e.g. "HEADER", "STAGE 1")
-      if (trimmed.toUpperCase() == trimmed && trimmed.contains(RegExp(r'[A-Z]'))) continue;
+      // Skip lines that are purely numeric (HP values, damage, etc.)
+      if (RegExp(r'^\d+[x]?$').hasMatch(trimmed)) continue;
 
-      if (namePattern.hasMatch(trimmed)) return trimmed;
+      // Skip lines that are ALL UPPERCASE — often headers or labels —
+      // UNLESS the line matches a known card suffix pattern (VMAX, GX, etc.)
+      if (trimmed.toUpperCase() == trimmed &&
+          trimmed.contains(RegExp(r'[A-Z]')) &&
+          !knownSuffixes.hasMatch(trimmed)) {
+        continue;
+      }
+
+      if (namePattern.hasMatch(trimmed)) return _cleanCardName(trimmed);
     }
 
     // Fallback to previous behavior
-    if (nonEmpty.length >= 2) return nonEmpty[1];
-    if (nonEmpty.isNotEmpty) return nonEmpty[0];
+    if (nonEmpty.length >= 2) return _cleanCardName(nonEmpty[1]);
+    if (nonEmpty.isNotEmpty) return _cleanCardName(nonEmpty[0]);
     return '';
+  }
+
+  /// Post-process an extracted card name:
+  /// - Strip trailing non-ASCII characters that OCR commonly produces from
+  ///   garbled gender symbols (♀/♂) or other diacritics appended to the name.
+  static String _cleanCardName(String name) {
+    var cleaned = name.trim();
+
+    // Remove any trailing non-ASCII characters (and optional leading whitespace
+    // before them). These are almost always OCR artifacts from symbols like ♀♂.
+    cleaned = cleaned.replaceFirst(RegExp(r'\s*[^\x00-\x7E]+$'), '');
+
+    return cleaned.trim();
   }
 
   // Instance wrapper for backwards compatibility
@@ -81,10 +118,31 @@ class CardScannerService {
 
   String? _extractReleaseYearFromLines(List<String> lines) {
     String? releaseYear;
+    // Match standard years (1999, 2024, etc.)
     final yearReg = RegExp(r"(19|20)\d{2}");
+    // Match OCR-garbled years where leading digits are misread as letters
+    // e.g. "I999" → 1999, "O2024" → 2024, "l999" → 1999, "I9I5" won't match (not >= 1999)
+    final garbledYearReg = RegExp(r"[IlO|](9\d{2}|0\d{2})");
     for (var line in lines) {
+      // Try standard match first
       for (final ym in yearReg.allMatches(line)) {
         final y = int.tryParse(ym.group(0) ?? '0');
+        if (y != null && y >= 1999) {
+          releaseYear = y.toString();
+          break;
+        }
+      }
+      if (releaseYear != null) break;
+
+      // Try garbled match: replace leading letter with the likely digit
+      for (final gm in garbledYearReg.allMatches(line)) {
+        final matched = gm.group(0) ?? '';
+        if (matched.isEmpty) continue;
+        // Replace leading I/l/| with 1, O with 0
+        final firstChar = matched[0];
+        final digit = (firstChar == 'O') ? '0' : '1';
+        final corrected = digit + matched.substring(1);
+        final y = int.tryParse(corrected);
         if (y != null && y >= 1999) {
           releaseYear = y.toString();
           break;
@@ -153,10 +211,15 @@ class CardScannerService {
       // Extract card name
       final cardName = extractCardName(ocrText);
       Logger.debug('Extracted card name: $cardName');
-      // If we couldn't extract a plausible card name, prompt a rescan
+      // If we couldn't extract a plausible card name, return partial result
       if (cardName.trim().isEmpty) {
-        Logger.info('No card name extracted from OCR; requesting rescan');
-        return null;
+        Logger.info('No card name extracted from OCR; returning partial result');
+        return {
+          'partialResult': true,
+          'name': null,
+          'rawText': ocrText,
+          'message': 'Could not read the card name. Try a clearer photo.',
+        };
       }
 
       // Display name: only first letter uppercased, rest lowercase
@@ -379,8 +442,9 @@ class CardScannerService {
         }
 
         if (!hasExpansion && (artistId == null)) {
-          Logger.info('Neither expansion nor artist found; requesting rescan');
-          return null;
+          Logger.info('Neither expansion nor artist found; returning partial result');
+          result['partialResult'] = true;
+          result['message'] = 'Could not match this card to a known set. You can search manually.';
         }
 
         // If we have a card candidate and an artist id, attach it and prefer

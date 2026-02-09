@@ -38,13 +38,27 @@ class CardmarketClient {
       'Content-Type': 'application/json',
     };
 
-    final resp = await http.get(uri, headers: headers).timeout(const Duration(seconds: 10));
-    if (resp.statusCode >= 200 && resp.statusCode < 300) {
-      if (resp.body.isEmpty) return null;
-      return json.decode(resp.body);
+    const maxRetries = 3;
+    for (var attempt = 0; attempt <= maxRetries; attempt++) {
+      final resp = await http.get(uri, headers: headers).timeout(const Duration(seconds: 10));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        if (resp.body.isEmpty) return null;
+        return json.decode(resp.body);
+      }
+
+      // Retry on 429 (rate limit) or 5xx (server error), but not on other errors
+      if ((resp.statusCode == 429 || resp.statusCode >= 500) && attempt < maxRetries) {
+        final delay = Duration(milliseconds: 1000 * (1 << attempt)); // 1s, 2s, 4s
+        Logger.info('CardmarketClient retrying in ${delay.inMilliseconds}ms (attempt ${attempt + 1}/$maxRetries, status=${resp.statusCode})');
+        await Future.delayed(delay);
+        continue;
+      }
+
+      throw Exception('Cardmarket API error: ${resp.statusCode} ${resp.body}');
     }
 
-    throw Exception('Cardmarket API error: ${resp.statusCode} ${resp.body}');
+    // Should not reach here, but just in case
+    throw Exception('Cardmarket API error: max retries exceeded for $path');
   }
 
   /// Convenience search wrapper. Adjust query format to match the API.

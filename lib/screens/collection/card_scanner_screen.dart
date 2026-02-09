@@ -46,7 +46,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Could not identify the card. Please try again.'),
+              content: Text('Could not process the image. Please try again.'),
               backgroundColor: Colors.orange,
             ),
           );
@@ -230,6 +230,75 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                       SizedBox(height: 16),
                       Text('Scanning card...'),
                     ],
+                  ),
+                ),
+              ] else if (_scannedCard != null && _scannedCard!['partialResult'] == true) ...[
+                // Partial result: show what we could extract and offer retry
+                Card(
+                  color: Colors.orange.shade50,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.info_outline, color: Colors.orange.shade700),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _scannedCard!['message'] ?? 'Partial scan result',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.orange.shade800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (_scannedCard!['name'] != null) ...[
+                          Text(
+                            'Detected name:',
+                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          ),
+                          Text(
+                            _scannedCard!['name'],
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        if (_scannedCard!['releaseYear'] != null) ...[
+                          Text('Year: ${_scannedCard!['releaseYear']}',
+                              style: TextStyle(color: Colors.grey[700])),
+                        ],
+                        if (_scannedCard!['illustrator'] != null) ...[
+                          Text('Illustrator: ${_scannedCard!['illustrator']}',
+                              style: TextStyle(color: Colors.grey[700])),
+                        ],
+                        if (_scannedCard!['expansionAmount'] != null) ...[
+                          Text('Set size: ${_scannedCard!['expansionAmount']} cards',
+                              style: TextStyle(color: Colors.grey[700])),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _selectedImage = null;
+                      _scannedCard = null;
+                    });
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Try Again'),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.all(16),
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    foregroundColor: Colors.white,
                   ),
                 ),
               ] else if (_scannedCard != null) ...[
