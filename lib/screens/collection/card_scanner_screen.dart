@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:card_flex/services/card_scanner_service.dart';
 import 'package:card_flex/services/cardmarket_response_parser.dart';
 import 'package:card_flex/services/cardmarket_price_extractor.dart';
+import 'package:card_flex/services/image_quality_checker.dart';
 
 class CardScannerScreen extends StatefulWidget {
   const CardScannerScreen({super.key});
@@ -28,11 +30,50 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
       
       if (image == null) return;
 
+      // Light haptic feedback on image selection
+      HapticFeedback.lightImpact();
+
       setState(() {
         _selectedImage = File(image.path);
         _isProcessing = true;
         _scannedCard = null;
       });
+
+      // Check image quality before processing
+      final qualityResult = await ImageQualityChecker.checkQuality(image.path);
+      
+      if (!qualityResult.isGoodQuality) {
+        // Warning feedback for poor quality
+        HapticFeedback.mediumImpact();
+        
+        if (mounted) {
+          final shouldContinue = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Image Quality Warning'),
+              content: Text(qualityResult.message),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Retake Photo'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Continue Anyway'),
+                ),
+              ],
+            ),
+          );
+          
+          if (shouldContinue != true) {
+            setState(() {
+              _selectedImage = null;
+              _isProcessing = false;
+            });
+            return;
+          }
+        }
+      }
 
       // Process the image
       final cardData = await _scannerService.processCardImage(image.path);
@@ -43,6 +84,8 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
       });
 
       if (cardData == null) {
+        // Error feedback
+        HapticFeedback.heavyImpact();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -55,8 +98,16 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
             _scannedCard = null;
           });
         }
+      } else if (cardData['partialResult'] == true) {
+        // Warning feedback for partial results
+        HapticFeedback.mediumImpact();
+      } else {
+        // Success feedback
+        HapticFeedback.mediumImpact();
       }
     } catch (e) {
+      // Error feedback
+      HapticFeedback.heavyImpact();
       setState(() {
         _isProcessing = false;
       });
@@ -96,6 +147,14 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
 
         final candidate = (_scannedCard?['candidates'] as List).elementAt(_selectedCandidateIndex!) as Map<String, dynamic>;
         final success = await _scannerService.addCandidateToCollection(candidate);
+        
+        // Haptic feedback for success/failure
+        if (success) {
+          HapticFeedback.mediumImpact();
+        } else {
+          HapticFeedback.heavyImpact();
+        }
+        
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -122,6 +181,14 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
 
       if (canAdd && candidate != null) {
         final success = await _scannerService.addCandidateToCollection(candidate);
+        
+        // Haptic feedback for success/failure
+        if (success) {
+          HapticFeedback.mediumImpact();
+        } else {
+          HapticFeedback.heavyImpact();
+        }
+        
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
