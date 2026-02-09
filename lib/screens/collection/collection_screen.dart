@@ -158,10 +158,14 @@ class _CollectionScreenState extends State<CollectionScreen> {
                               ),
                             ),
                           ),
-                        _buildDetailRow('Name', card['name'] ?? 'Unknown'),
-                        _buildDetailRow('Set', _getSetName(card['set'])),
-                        _buildDetailRow('Rarity', card['rarity'] ?? 'Not available'),
-                        _buildDetailRow('Price', price),
+                        if (_isValidValue(card['name']))
+                          _buildDetailRow('Name', card['name']),
+                        if (_isValidValue(_getSetName(card['set'])))
+                          _buildDetailRow('Set', _getSetName(card['set'])),
+                        if (_isValidValue(card['rarity']))
+                          _buildDetailRow('Rarity', card['rarity']),
+                        if (_isValidValue(price))
+                          _buildDetailRow('Price', price),
                         _buildDetailRow('Quantity', 'x$quantity'),
                       ],
                     ),
@@ -364,6 +368,12 @@ class _CollectionScreenState extends State<CollectionScreen> {
         ],
       ),
     );
+  }
+
+  bool _isValidValue(String? value) {
+    if (value == null || value.isEmpty) return false;
+    final invalid = ['n/a', 'unavailable', 'unknown', 'not available'];
+    return !invalid.contains(value.toLowerCase());
   }
 
   String _getSetName(dynamic setField) {
