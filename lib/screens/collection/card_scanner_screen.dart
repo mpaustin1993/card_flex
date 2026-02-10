@@ -6,6 +6,7 @@ import 'package:card_flex/services/card_scanner_service.dart';
 import 'package:card_flex/services/cardmarket_response_parser.dart';
 import 'package:card_flex/services/cardmarket_price_extractor.dart';
 import 'package:card_flex/services/image_quality_checker.dart';
+import 'package:card_flex/screens/collection/camera_preview_widget.dart';
 
 class CardScannerScreen extends StatefulWidget {
   const CardScannerScreen({super.key});
@@ -20,27 +21,25 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
   final ImagePicker _picker = ImagePicker();
   
   bool _isProcessing = false;
+  bool _showCamera = false;
   File? _selectedImage;
   Map<String, dynamic>? _scannedCard;
   int? _selectedCandidateIndex;
 
-  Future<void> _pickImage(ImageSource source) async {
+  Future<void> _processImage(String imagePath) async {
     try {
-      final XFile? image = await _picker.pickImage(source: source);
-      
-      if (image == null) return;
-
       // Light haptic feedback on image selection
       HapticFeedback.lightImpact();
 
       setState(() {
-        _selectedImage = File(image.path);
+        _selectedImage = File(imagePath);
         _isProcessing = true;
         _scannedCard = null;
+        _showCamera = false; // Hide camera after capture
       });
 
       // Check image quality before processing
-      final qualityResult = await ImageQualityChecker.checkQuality(image.path);
+      final qualityResult = await ImageQualityChecker.checkQuality(imagePath);
       
       if (!qualityResult.isGoodQuality) {
         // Warning feedback for poor quality
@@ -69,6 +68,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
             setState(() {
               _selectedImage = null;
               _isProcessing = false;
+              _showCamera = true; // Show camera again for retake
             });
             return;
           }
@@ -76,7 +76,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
       }
 
       // Process the image
-      final cardData = await _scannerService.processCardImage(image.path);
+      final cardData = await _scannerService.processCardImage(imagePath);
 
       setState(() {
         _scannedCard = cardData;
@@ -120,6 +120,24 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _pickFromGallery() async {
+    try {
+      final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+      if (image != null) {
+        await _processImage(image.path);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error selecting image: $e'),
             backgroundColor: Colors.red,
           ),
         );
@@ -240,6 +258,20 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Show fullscreen camera preview
+    if (_showCamera) {
+      return Scaffold(
+        body: CameraPreviewWidget(
+          onCapture: _processImage,
+          onCancel: () {
+            setState(() {
+              _showCamera = false;
+            });
+          },
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scan Card'),
@@ -264,15 +296,19 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Take a photo or select from gallery',
+                'Use the camera or select from gallery',
                 style: TextStyle(color: Colors.grey[600]),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
               ElevatedButton.icon(
-                onPressed: () => _pickImage(ImageSource.camera),
+                onPressed: () {
+                  setState(() {
+                    _showCamera = true;
+                  });
+                },
                 icon: const Icon(Icons.camera),
-                label: const Text('Take Photo'),
+                label: const Text('Open Camera'),
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.all(16),
                   backgroundColor: Theme.of(context).colorScheme.primary,
@@ -281,7 +317,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
               ),
               const SizedBox(height: 16),
               OutlinedButton.icon(
-                onPressed: () => _pickImage(ImageSource.gallery),
+                onPressed: _pickFromGallery,
                 icon: const Icon(Icons.photo_library),
                 label: const Text('Choose from Gallery'),
                 style: OutlinedButton.styleFrom(
