@@ -155,7 +155,7 @@ class CardScannerService {
 
   String? _extractExpansionAmountFromLines(List<String> lines) {
     String? expansionAmount;
-    final fracReg = RegExp(r"(\d{1,4})/(\d{1,4})");
+    final fracReg = RegExp(r"(\d{1,4})\s*/\s*(\d{1,4})");
     for (var line in lines) {
       final fm = fracReg.firstMatch(line);
       if (fm != null && fm.groupCount >= 2) {
@@ -164,6 +164,19 @@ class CardScannerService {
       }
     }
     return expansionAmount;
+  }
+
+  String? _extractCardNumberFromLines(List<String> lines) {
+    String? cardNumber;
+    final fracReg = RegExp(r"(\d{1,4})\s*/\s*(\d{1,4})");
+    for (var line in lines) {
+      final fm = fracReg.firstMatch(line);
+      if (fm != null && fm.groupCount >= 1) {
+        cardNumber = fm.group(1);
+        break;
+      }
+    }
+    return cardNumber;
   }
 
   String? _extractIllustratorFromLines(List<String> lines) {
@@ -208,25 +221,28 @@ class CardScannerService {
       final ocrText = await extractTextFromImage(imagePath);
       Logger.debug('OCR Text: $ocrText');
 
-      // Extract card name
-      final cardName = extractCardName(ocrText);
-      Logger.debug('Extracted card name: $cardName');
-      // If we couldn't extract a plausible card name, return partial result
-      if (cardName.trim().isEmpty) {
-        Logger.info('No card name extracted from OCR; returning partial result');
+      // Parse and extract details from OCR text using helpers
+      final nonEmpty = _parseNonEmptyLines(ocrText);
+
+      // Extract card number (number before the slash, e.g. "123" from "123/456")
+      final cardNumber = _extractCardNumberFromLines(nonEmpty);
+      Logger.debug('Extracted card number: $cardNumber');
+
+      // If we couldn't extract a card number, return partial result
+      if (cardNumber == null || cardNumber.trim().isEmpty) {
+        Logger.info('No card number extracted from OCR; returning partial result');
         return {
           'partialResult': true,
           'name': null,
           'rawText': ocrText,
-          'message': 'Could not read the card name. Try a clearer photo.',
+          'message': 'Could not read the card number. Try a clearer photo.',
         };
       }
 
-      // Display name: only first letter uppercased, rest lowercase
+      // Also extract card name for fallback display purposes
+      final cardName = extractCardName(ocrText);
       final displayName = _capitalizeFirstLetter(cardName);
 
-      // Parse and extract details from OCR text using helpers
-      final nonEmpty = _parseNonEmptyLines(ocrText);
       final releaseYear = _extractReleaseYearFromLines(nonEmpty);
       // Temporary debug: log extracted release year to validate OCR parsing
       Logger.info('extracted releaseYear=$releaseYear');
@@ -237,6 +253,7 @@ class CardScannerService {
 
       final result = <String, dynamic>{
         'name': displayName,
+        'cardNumber': cardNumber,
         'releaseYear': releaseYear,
         'expansionAmount': expansionAmount,
         'illustrator': illustrator,
@@ -262,9 +279,8 @@ class CardScannerService {
                   final episodeId = expansion['id']?.toString();
 
                   if (episodeId != null && episodeId.isNotEmpty) {
-                    final lowerName = (cardName ?? '').toLowerCase();
                     final res = await _cardmarketClient!.get('/pokemon/cards',
-                        queryParameters: {'search': lowerName, 'episode_id': episodeId});
+                        queryParameters: {'card_number': cardNumber, 'episode_id': episodeId});
                     result['cardmarketCards'] = res;
                     Logger.info('Cardmarket search returned: $res');
 
@@ -291,7 +307,7 @@ class CardScannerService {
                     if (candidates.length == 1) {
                       final candidate = candidates[0];
                       final cardData = <String, dynamic>{};
-                      cardData['id'] = candidate['id']?.toString() ?? '${episodeId}_$lowerName';
+                      cardData['id'] = candidate['id']?.toString() ?? '${episodeId}_$cardNumber';
                       cardData['name'] = candidate['name'] ?? displayName;
                       final imageUrl = candidate['image'] ?? candidate['image_url'] ?? candidate['imageUrl'];
                       cardData['images'] = {'small': imageUrl, 'large': imageUrl};
@@ -303,13 +319,14 @@ class CardScannerService {
                       cardData['subtypes'] = candidate['subtypes'];
                       result['cardToAdd'] = cardData;
                       result['canAddToCollection'] = true;
+                      result['name'] = cardData['name']; // Update result name to match API response
                       Logger.info('Card candidate ready to add: ${cardData['id']}');
                     } else if (candidates.length > 1) {
                       // Map each raw candidate into the shape the UI/collector expects
                       final mapped = <Map<String, dynamic>>[];
                       for (final c in candidates) {
                         final m = <String, dynamic>{};
-                        m['id'] = c['id']?.toString() ?? '${episodeId}_${(c['name'] ?? '').toString().toLowerCase()}';
+                        m['id'] = c['id']?.toString() ?? '${episodeId}_$cardNumber';
                         m['name'] = c['name'] ?? displayName;
                         final img = c['image'] ?? c['image_url'] ?? c['imageUrl'];
                         m['images'] = {'small': img, 'large': img};
@@ -357,12 +374,11 @@ class CardScannerService {
         }
 
         // If we found an artist id and have a Cardmarket client, try
-        // searching Cardmarket by card name + artist id to surface a candidate.
+        // searching Cardmarket by card number + artist id to surface a candidate.
         if (!hasExpansion && artistId != null && _cardmarketClient != null) {
           try {
-            final lowerName = displayName.toLowerCase();
             final res = await _cardmarketClient!.get('/pokemon/cards',
-                queryParameters: {'search': lowerName, 'artist_id': artistId});
+                queryParameters: {'card_number': cardNumber, 'artist_id': artistId});
             result['cardmarketCards'] = res;
             Logger.info('Cardmarket search by artist returned: $res');
 
@@ -389,7 +405,7 @@ class CardScannerService {
               final candidate = candidates[0];
               final cardData = <String, dynamic>{};
               final episodeId = candidate['episode']?['id']?.toString() ?? 'artist_${artistId}';
-              cardData['id'] = candidate['id']?.toString() ?? '${episodeId}_$lowerName';
+              cardData['id'] = candidate['id']?.toString() ?? '${episodeId}_$cardNumber';
               cardData['name'] = candidate['name'] ?? displayName;
 
               final imageUrl = candidate['image'] ?? candidate['image_url'] ?? candidate['imageUrl'];
@@ -412,13 +428,14 @@ class CardScannerService {
 
               result['cardToAdd'] = cardData;
               result['canAddToCollection'] = true;
+              result['name'] = cardData['name']; // Update result name to match API response
               Logger.info('Card candidate ready to add (artist search): ${cardData['id']}');
             } else if (candidates.length > 1) {
               final mapped = <Map<String, dynamic>>[];
               for (final c in candidates) {
                 final m = <String, dynamic>{};
                 final epId = c['episode']?['id']?.toString() ?? 'artist_${artistId}';
-                m['id'] = c['id']?.toString() ?? '${epId}_${(c['name'] ?? '').toString().toLowerCase()}';
+                m['id'] = c['id']?.toString() ?? '${epId}_$cardNumber';
                 m['name'] = c['name'] ?? displayName;
                 final img = c['image'] ?? c['image_url'] ?? c['imageUrl'];
                 m['images'] = {'small': img, 'large': img};
