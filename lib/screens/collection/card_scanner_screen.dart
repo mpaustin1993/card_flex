@@ -518,16 +518,21 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                         ],
                         // If multiple candidates available, show a horizontal selector
                         if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) ...[
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Multiple matches found - Select your card:',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
                           const SizedBox(height: 12),
                           SizedBox(
-                            height: 120,
+                            height: 320,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: (_scannedCard!['candidates'] as List).length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 8),
+                              separatorBuilder: (_, __) => const SizedBox(width: 12),
                               itemBuilder: (context, idx) {
                                 final item = (_scannedCard!['candidates'] as List)[idx] as Map<String, dynamic>;
-                                final img = item['images']?['small'] as String?;
+                                final img = item['images']?['large'] ?? item['images']?['small'] as String?;
                                 final selected = _selectedCandidateIndex == idx;
                                 return GestureDetector(
                                   onTap: () {
@@ -535,25 +540,133 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                       _selectedCandidateIndex = idx;
                                     });
                                   },
-                                  child: Container(
-                                    width: 160,
-                                    padding: const EdgeInsets.all(6),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    width: 220,
                                     decoration: BoxDecoration(
-                                      border: Border.all(color: selected ? Theme.of(context).colorScheme.primary : Colors.grey.shade300, width: selected ? 2 : 1),
-                                      borderRadius: BorderRadius.circular(8),
-                                      color: Colors.white,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Expanded(
-                                          child: img != null && img.isNotEmpty
-                                              ? Image.network(img, fit: BoxFit.cover, width: double.infinity, errorBuilder: (_, __, ___) => const Icon(Icons.error))
-                                              : const Icon(Icons.image_not_supported),
+                                      borderRadius: BorderRadius.circular(12),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: selected
+                                            ? Theme.of(context).colorScheme.primary.withOpacity(0.4)
+                                            : Colors.black12,
+                                          blurRadius: selected ? 12 : 6,
+                                          offset: const Offset(0, 3),
                                         ),
-                                        const SizedBox(height: 6),
-                                        Text(item['name'] ?? 'Unknown', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                        Text(item['set']?['name'] ?? 'Unknown', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                                      ],
+                                    ),
+                                    child: Stack(
+                                      children: [
+                                        Container(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: selected
+                                                ? Theme.of(context).colorScheme.primary
+                                                : Colors.grey.shade300,
+                                              width: selected ? 3 : 1,
+                                            ),
+                                            borderRadius: BorderRadius.circular(12),
+                                            color: Colors.white,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                                            children: [
+                                              // Card image - show full card with contain
+                                              Expanded(
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(8.0),
+                                                  child: img != null && img.isNotEmpty
+                                                    ? Image.network(
+                                                        img,
+                                                        fit: BoxFit.contain,
+                                                        errorBuilder: (_, __, ___) => Container(
+                                                          color: Colors.grey.shade200,
+                                                          child: const Center(
+                                                            child: Icon(Icons.error, size: 40, color: Colors.grey),
+                                                          ),
+                                                        ),
+                                                      )
+                                                    : Container(
+                                                        color: Colors.grey.shade200,
+                                                        child: const Center(
+                                                          child: Icon(Icons.image_not_supported, size: 40, color: Colors.grey),
+                                                        ),
+                                                      ),
+                                                ),
+                                              ),
+                                              // Metadata row at bottom
+                                              Container(
+                                                padding: const EdgeInsets.all(8.0),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.grey.shade50,
+                                                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(11)),
+                                                ),
+                                                child: Row(
+                                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                  children: [
+                                                    if (item['rarity'] != null)
+                                                      Flexible(
+                                                        child: Container(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                                          decoration: BoxDecoration(
+                                                            color: Colors.amber.shade100,
+                                                            borderRadius: BorderRadius.circular(4),
+                                                          ),
+                                                          child: Text(
+                                                            item['rarity'].toString(),
+                                                            maxLines: 1,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 10,
+                                                              fontWeight: FontWeight.w600,
+                                                              color: Colors.amber.shade900,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    if (item['set']?['name'] != null)
+                                                      Flexible(
+                                                        child: Text(
+                                                          item['set']['name'].toString(),
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          textAlign: TextAlign.right,
+                                                          style: TextStyle(
+                                                            fontSize: 10,
+                                                            color: Colors.grey.shade700,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        // Selected checkmark overlay
+                                        if (selected)
+                                          Positioned(
+                                            top: 8,
+                                            right: 8,
+                                            child: Container(
+                                              padding: const EdgeInsets.all(4),
+                                              decoration: BoxDecoration(
+                                                color: Theme.of(context).colorScheme.primary,
+                                                shape: BoxShape.circle,
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black.withOpacity(0.3),
+                                                    blurRadius: 4,
+                                                  ),
+                                                ],
+                                              ),
+                                              child: const Icon(
+                                                Icons.check,
+                                                color: Colors.white,
+                                                size: 20,
+                                              ),
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),

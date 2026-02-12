@@ -168,6 +168,7 @@ class CardScannerService {
 
   String? _extractCardNumberFromLines(List<String> lines) {
     String? cardNumber;
+    // First try the fraction format (e.g., "46/102" or "46 / 102")
     final fracReg = RegExp(r"(\d{1,4})\s*/\s*(\d{1,4})");
     for (var line in lines) {
       final fm = fracReg.firstMatch(line);
@@ -176,6 +177,19 @@ class CardScannerService {
         break;
       }
     }
+
+    // If not found, try Japanese format (e.g., "No 120" or "No. 120")
+    if (cardNumber == null) {
+      final noReg = RegExp(r"\bNo\.?\s*(\d{1,4})\b", caseSensitive: false);
+      for (var line in lines) {
+        final nm = noReg.firstMatch(line);
+        if (nm != null && nm.groupCount >= 1) {
+          cardNumber = nm.group(1);
+          break;
+        }
+      }
+    }
+
     return cardNumber;
   }
 
