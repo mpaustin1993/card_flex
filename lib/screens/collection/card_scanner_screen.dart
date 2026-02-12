@@ -407,7 +407,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
               ] else if (_scannedCard != null) ...[
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16.0),
+                    padding: const EdgeInsets.all(12.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -425,10 +425,10 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                   final imageUrl = sel['images']?['large'] ?? sel['images']?['small'];
                                   if (imageUrl != null && imageUrl.isNotEmpty) {
                                     return Padding(
-                                      padding: const EdgeInsets.only(bottom: 12.0),
+                                      padding: const EdgeInsets.only(bottom: 8.0),
                                       child: SizedBox(
                                         width: double.infinity,
-                                        height: 320,
+                                        height: 260,
                                         child: Image.network(
                                           imageUrl,
                                           fit: BoxFit.contain,
@@ -445,7 +445,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                               final imageUrl = first != null ? first['image'] as String? : null;
                               if (imageUrl != null && imageUrl.isNotEmpty) {
                                 return Padding(
-                                  padding: const EdgeInsets.only(bottom: 12.0),
+                                  padding: const EdgeInsets.only(bottom: 8.0),
                                   child: SizedBox(
                                     width: double.infinity,
                                     height: 320,
@@ -465,11 +465,11 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                         Text(
                           _scannedCard!['name'] ?? 'Unknown',
                           style: const TextStyle(
-                            fontSize: 24,
+                            fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
 
                         // Cardmarket-provided metadata (rarity + USD market price)
                         if (_scannedCard!['cardmarketCards'] != null || _scannedCard!['multipleCandidates'] == true) ...[
@@ -518,18 +518,18 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                         ],
                         // If multiple candidates available, show a horizontal selector
                         if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) ...[
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Multiple matches found - Select your card:',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                          ),
                           const SizedBox(height: 12),
+                          const Text(
+                            'Select your card:',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
                           SizedBox(
-                            height: 320,
+                            height: 240,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: (_scannedCard!['candidates'] as List).length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 12),
+                              separatorBuilder: (_, __) => const SizedBox(width: 10),
                               itemBuilder: (context, idx) {
                                 final item = (_scannedCard!['candidates'] as List)[idx] as Map<String, dynamic>;
                                 final img = item['images']?['large'] ?? item['images']?['small'] as String?;
@@ -542,7 +542,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                   },
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 200),
-                                    width: 220,
+                                    width: 180,
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(12),
                                       boxShadow: [
@@ -574,7 +574,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                               // Card image - show full card with contain
                                               Expanded(
                                                 child: Padding(
-                                                  padding: const EdgeInsets.all(8.0),
+                                                  padding: const EdgeInsets.all(6.0),
                                                   child: img != null && img.isNotEmpty
                                                     ? Image.network(
                                                         img,
@@ -582,21 +582,21 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                                         errorBuilder: (_, __, ___) => Container(
                                                           color: Colors.grey.shade200,
                                                           child: const Center(
-                                                            child: Icon(Icons.error, size: 40, color: Colors.grey),
+                                                            child: Icon(Icons.error, size: 32, color: Colors.grey),
                                                           ),
                                                         ),
                                                       )
                                                     : Container(
                                                         color: Colors.grey.shade200,
                                                         child: const Center(
-                                                          child: Icon(Icons.image_not_supported, size: 40, color: Colors.grey),
+                                                          child: Icon(Icons.image_not_supported, size: 32, color: Colors.grey),
                                                         ),
                                                       ),
                                                 ),
                                               ),
                                               // Metadata row at bottom
                                               Container(
-                                                padding: const EdgeInsets.all(8.0),
+                                                padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 6.0),
                                                 decoration: BoxDecoration(
                                                   color: Colors.grey.shade50,
                                                   borderRadius: const BorderRadius.vertical(bottom: Radius.circular(11)),
@@ -607,7 +607,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                                     if (item['rarity'] != null)
                                                       Flexible(
                                                         child: Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                                           decoration: BoxDecoration(
                                                             color: Colors.amber.shade100,
                                                             borderRadius: BorderRadius.circular(4),
@@ -617,7 +617,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                                             maxLines: 1,
                                                             overflow: TextOverflow.ellipsis,
                                                             style: TextStyle(
-                                                              fontSize: 10,
+                                                              fontSize: 9,
                                                               fontWeight: FontWeight.w600,
                                                               color: Colors.amber.shade900,
                                                             ),
@@ -632,7 +632,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                                           overflow: TextOverflow.ellipsis,
                                                           textAlign: TextAlign.right,
                                                           style: TextStyle(
-                                                            fontSize: 10,
+                                                            fontSize: 9,
                                                             color: Colors.grey.shade700,
                                                           ),
                                                         ),
@@ -646,10 +646,10 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                         // Selected checkmark overlay
                                         if (selected)
                                           Positioned(
-                                            top: 8,
-                                            right: 8,
+                                            top: 6,
+                                            right: 6,
                                             child: Container(
-                                              padding: const EdgeInsets.all(4),
+                                              padding: const EdgeInsets.all(3),
                                               decoration: BoxDecoration(
                                                 color: Theme.of(context).colorScheme.primary,
                                                 shape: BoxShape.circle,
@@ -663,7 +663,7 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                               child: const Icon(
                                                 Icons.check,
                                                 color: Colors.white,
-                                                size: 20,
+                                                size: 16,
                                               ),
                                             ),
                                           ),
@@ -679,18 +679,18 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 ElevatedButton.icon(
                   onPressed: _addCardToCollection,
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add, size: 20),
                   label: const Text('Add to Collection'),
                   style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                     backgroundColor: Colors.green,
                     foregroundColor: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 TextButton(
                   onPressed: () {
                     setState(() {

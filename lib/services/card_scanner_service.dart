@@ -355,6 +355,7 @@ class CardScannerService {
                       result['multipleCandidates'] = true;
                       result['candidateCount'] = candidates.length;
                       result['candidates'] = mapped;
+                      result['name'] = mapped.isNotEmpty ? mapped[0]['name'] : displayName; // Use first candidate's name
                       Logger.info('Multiple cardmarket candidates found: ${candidates.length}');
                     }
                   }
@@ -465,6 +466,7 @@ class CardScannerService {
               result['multipleCandidates'] = true;
               result['candidateCount'] = candidates.length;
               result['candidates'] = mapped;
+              result['name'] = mapped.isNotEmpty ? mapped[0]['name'] : displayName; // Use first candidate's name
               Logger.info('Multiple cardmarket candidates found (artist search): ${candidates.length}');
             }
           } catch (e) {
