@@ -21,9 +21,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
   List<Map<String, dynamic>> _pairedDevices = [];
   StreamSubscription<List<String>>? _connectedIdsSub;
   StreamSubscription<QuerySnapshot>? _pairedDevicesSub;
+  StreamSubscription<bool>? _autoReconnectSub;
   final List<StreamSubscription> _connectionSubs = [];
 
   String? _lastMessage;
+  bool _autoReconnectEnabled = true;
+  bool _hasAttemptedAutoReconnect = false;
 
   @override
   void initState() {
@@ -31,6 +34,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
     _connectedIdsSub = _bleService.connectedDeviceIdsStream.listen((ids) {
       setState(() => _connectedDeviceIds = ids);
+    });
+
+    // Subscribe to auto-reconnect preference
+    _autoReconnectSub = _firestore.getAutoReconnectStream().listen((enabled) {
+      setState(() => _autoReconnectEnabled = enabled);
     });
 
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -51,9 +59,53 @@ class _DevicesScreenState extends State<DevicesScreen> {
             } catch (_) {}
           }
         }
+
+        // Attempt auto-reconnect once after initial load
+        if (!_hasAttemptedAutoReconnect && _autoReconnectEnabled) {
+          _hasAttemptedAutoReconnect = true;
+          _autoReconnectToSavedDevices();
+        }
       }, onError: (e) {
         setState(() => _lastMessage = 'Could not load saved devices: ${e.toString()}');
       });
+    }
+  }
+
+  /// Automatically connect to saved devices
+  Future<void> _autoReconnectToSavedDevices() async {
+    if (!_autoReconnectEnabled) return;
+
+    // Ensure BLE is ready
+    final bleReady = await _bleService.ensureBleReady();
+    if (!bleReady) {
+      setState(() => _lastMessage = 'Auto-reconnect: Bluetooth not ready');
+      return;
+    }
+
+    // Connect to each saved device that isn't already connected
+    for (final device in _pairedDevices) {
+      final id = (device['deviceId'] ?? '') as String;
+      final name = (device['name'] ?? '') as String;
+      
+      if (id.isEmpty || _connectedDeviceIds.contains(id)) {
+        continue; // Skip if already connected
+      }
+
+      // Small delay between connection attempts to avoid overwhelming BLE stack
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      try {
+        _bleService.registerDeviceName(id, name);
+        final sub = _bleService.connect(id).listen((state) {
+          if (!mounted) return;
+          if (state.connectionState == DeviceConnectionState.connected) {
+            setState(() => _lastMessage = 'Auto-connected to $name');
+          }
+        });
+        _connectionSubs.add(sub);
+      } catch (e) {
+        // Silently fail for auto-reconnect - device may not be in range
+      }
     }
   }
 
@@ -332,6 +384,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void dispose() {
     _connectedIdsSub?.cancel();
     _pairedDevicesSub?.cancel();
+    _autoReconnectSub?.cancel();
     for (final s in _connectionSubs) {
       s.cancel();
     }
@@ -345,6 +398,39 @@ class _DevicesScreenState extends State<DevicesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Auto-reconnect setting
+          Card(
+            child: SwitchListTile(
+              title: const Text('Auto-reconnect to saved devices'),
+              subtitle: const Text('Automatically connect to previously paired devices on startup'),
+              value: _autoReconnectEnabled,
+              onChanged: (value) async {
+                try {
+                  await _firestore.setAutoReconnectEnabled(value);
+                  // State will update via stream subscription
+                } catch (e) {
+                  if (mounted) {
+                    setState(() => _lastMessage = 'Failed to update setting: $e');
+                  }
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (_lastMessage != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: Text(
+                _lastMessage!,
+                style: TextStyle(
+                  color: _lastMessage!.contains('failed') || _lastMessage!.contains('Failed')
+                      ? Colors.red
+                      : Colors.green,
+                  fontSize: 12,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
           Expanded(
             child: ListView(
               children: [

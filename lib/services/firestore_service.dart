@@ -315,4 +315,46 @@ class FirestoreService {
         .orderBy('savedAt', descending: true)
         .snapshots();
   }
+
+  /// Get user preferences document reference
+  DocumentReference _getUserPrefsDoc() {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw Exception('User not authenticated');
+    return _firestore.collection('users').doc(userId).collection('settings').doc('preferences');
+  }
+
+  /// Get auto-reconnect preference (defaults to true)
+  Future<bool> getAutoReconnectEnabled() async {
+    try {
+      final doc = await _getUserPrefsDoc().get();
+      if (!doc.exists) return true; // Default to enabled
+      final data = doc.data() as Map<String, dynamic>?;
+      return (data?['autoReconnect'] as bool?) ?? true;
+    } catch (e) {
+      Logger.debug('Failed to get auto-reconnect preference: $e');
+      return true; // Default to enabled on error
+    }
+  }
+
+  /// Set auto-reconnect preference
+  Future<void> setAutoReconnectEnabled(bool enabled) async {
+    try {
+      await _getUserPrefsDoc().set({
+        'autoReconnect': enabled,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      Logger.debug('Failed to set auto-reconnect preference: $e');
+      rethrow;
+    }
+  }
+
+  /// Stream of auto-reconnect preference changes
+  Stream<bool> getAutoReconnectStream() {
+    return _getUserPrefsDoc().snapshots().map((doc) {
+      if (!doc.exists) return true; // Default to enabled
+      final data = doc.data() as Map<String, dynamic>?;
+      return (data?['autoReconnect'] as bool?) ?? true;
+    });
+  }
 }
