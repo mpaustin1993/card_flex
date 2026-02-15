@@ -126,22 +126,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
-  /// Build a small widget displaying a card's name and set from its id.
-  Widget _buildCardDisplay(String? cardId) {
-    if (cardId == null || cardId.isEmpty) return const Text('Connected card: None');
-    return FutureBuilder<DocumentSnapshot>(
-      future: _firestore.getCard(cardId),
-      builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) return const Text('Connected card: Loading...');
-        if (!snap.hasData || !snap.data!.exists) return const Text('Connected card: (not found)');
-        final data = snap.data!.data() as Map<String, dynamic>?;
-        final title = (data?['name'] ?? cardId) as String;
-        final setName = (data?['set'] ?? '') as String;
-        return Text('Connected card: ${setName.isNotEmpty ? '$title — $setName' : title}');
-      },
-    );
-  }
-
   /// Build a concise subtitle widget for lists showing card name and set.
   Widget _buildCardSubtitle(String? cardId) {
     if (cardId == null || cardId.isEmpty) return const Text('No connected card');
@@ -223,347 +207,18 @@ class _DevicesScreenState extends State<DevicesScreen> {
   Future<void> _showDeviceModal(String id, String name) async {
     final current = _bleService.getConnectedCard(id);
     
-    // Fetch full card data if a card is assigned
-    Map<String, dynamic>? cardData;
-    String? price;
-    if (current != null && current.isNotEmpty) {
-      try {
-        final doc = await _firestore.getCard(current);
-        if (doc.exists) {
-          cardData = doc.data() as Map<String, dynamic>?;
-          // Fetch price in background
-          try {
-            price = await PriceCache.instance.getPrice(current, _cardmarketClient);
-          } catch (e) {
-            app_logger.Logger.debug('Price lookup failed: $e');
-            price = 'Unavailable';
-          }
-        }
-      } catch (e) {
-        app_logger.Logger.debug('Failed to fetch card data: $e');
-      }
-    }
-
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                  const Divider(),
-                  const SizedBox(height: 12),
-                  if (cardData != null) ...[
-                    // Show card details
-                    if (cardData['imageUrl'] != null)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 16.0),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.network(
-                              cardData['imageUrl']!,
-                              height: 300,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Container(
-                                height: 300,
-                                color: Colors.grey[300],
-                                child: const Icon(Icons.error, size: 48),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (_isValidValue(cardData['name']))
-                      _buildDetailRow('Name', cardData['name']),
-                    if (_isValidValue(_getSetName(cardData['set'])))
-                      _buildDetailRow('Set', _getSetName(cardData['set'])),
-                    if (_isValidValue(cardData['rarity']))
-                      _buildDetailRow('Rarity', cardData['rarity']),
-                    if (_isValidValue(price))
-                      _buildDetailRow('Price', price),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        await _showCardPicker(id, name, current);
-                      },
-                      icon: const Icon(Icons.edit),
-                      label: const Text('Change Card'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.all(16),
-                      ),
-                    ),
-                  ] else ...[
-                    // No card assigned
-                    const Center(
-                      child: Column(
-                        children: [
-                          Icon(Icons.style_outlined, size: 64, color: Colors.grey),
-                          SizedBox(height: 16),
-                          Text(
-                            'No card assigned',
-                            style: TextStyle(fontSize: 16, color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        Navigator.of(ctx).pop();
-                        await _showCardPicker(id, name, current);
-                      },
-                      icon: const Icon(Icons.add),
-                      label: const Text('Assign Card'),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.all(16),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _showCardPicker(String deviceId, String deviceName, String? currentCardId) async {
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) {
-        String? selected = currentCardId;
-        return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: StatefulBuilder(
-              builder: (modalCtx, setModalState) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(deviceName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    // Show card name and set instead of raw cardId
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4.0),
-                      child: _buildCardDisplay(currentCardId),
-                    ),
-                    const SizedBox(height: 12),
-                    StreamBuilder<QuerySnapshot>(
-                      stream: _firestore.getUserCards(),
-                      builder: (c, snap) {
-                        if (snap.hasError) return const Text('Failed to load cards');
-                        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-                        final docs = snap.data!.docs;
-                        // Show a tappable field which opens a searchable picker modal
-                        return InkWell(
-                          onTap: () async {
-                            final picked = await showModalBottomSheet<String>(
-                              context: ctx,
-                              isScrollControlled: true,
-                              builder: (pickerCtx) {
-                                String query = '';
-                                return StatefulBuilder(builder: (pc, setPickerState) {
-                                  // Sort by most recently added (lastAdded or addedAt)
-                                  final sortedDocs = docs.toList()..sort((a, b) {
-                                    final aData = a.data() as Map<String, dynamic>;
-                                    final bData = b.data() as Map<String, dynamic>;
-                                    final aTime = (aData['lastAdded'] ?? aData['addedAt']) as Timestamp?;
-                                    final bTime = (bData['lastAdded'] ?? bData['addedAt']) as Timestamp?;
-                                    if (aTime == null && bTime == null) return 0;
-                                    if (aTime == null) return 1;
-                                    if (bTime == null) return -1;
-                                    return bTime.compareTo(aTime);
-                                  });
-                                  
-                                  final filtered = sortedDocs.where((d) {
-                                    final data = d.data() as Map<String, dynamic>;
-                                    final name = (data['name'] ?? '').toString().toLowerCase();
-                                    final setName = (data['set'] ?? '').toString().toLowerCase();
-                                    final cardId = (data['cardId'] ?? d.id).toString().toLowerCase();
-                                    final q = query.toLowerCase();
-                                    return q.isEmpty || name.contains(q) || setName.contains(q) || cardId.contains(q);
-                                  }).toList();
-
-                                  return Scaffold(
-                                    appBar: AppBar(
-                                      title: const Text('Select Card'),
-                                      automaticallyImplyLeading: false,
-                                      actions: [
-                                        IconButton(
-                                          icon: const Icon(Icons.close),
-                                          onPressed: () => Navigator.of(pickerCtx).pop(),
-                                        ),
-                                      ],
-                                    ),
-                                    body: Column(
-                                      children: [
-                                        Padding(
-                                          padding: const EdgeInsets.all(12.0),
-                                          child: TextField(
-                                            decoration: const InputDecoration(
-                                              prefixIcon: Icon(Icons.search),
-                                              hintText: 'Search cards or sets',
-                                              border: OutlineInputBorder(),
-                                              filled: true,
-                                            ),
-                                            onChanged: (v) => setPickerState(() => query = v),
-                                            autofocus: true,
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: filtered.isEmpty
-                                              ? const Center(child: Text('No matching cards'))
-                                              : ListView.builder(
-                                                    itemCount: filtered.length + 1,
-                                                    itemBuilder: (c2, i2) {
-                                                      if (i2 == 0) {
-                                                        return ListTile(
-                                                          title: const Text('None'),
-                                                          onTap: () => Navigator.of(pickerCtx).pop(''),
-                                                        );
-                                                      }
-                                                      final d = filtered[i2 - 1];
-                                                      final data = d.data() as Map<String, dynamic>;
-                                                      final cardId = (data['cardId'] ?? d.id) as String;
-                                                      final title = (data['name'] ?? cardId) as String;
-                                                      final setName = (data['set'] ?? '') as String;
-                                                      final imageUrl = data['imageUrl'] as String?;
-                                                      return Card(
-                                                        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                                        child: ListTile(
-                                                          contentPadding: const EdgeInsets.all(8),
-                                                          leading: imageUrl != null
-                                                              ? ClipRRect(
-                                                                  borderRadius: BorderRadius.circular(4),
-                                                                  child: Image.network(
-                                                                    imageUrl,
-                                                                    width: 60,
-                                                                    height: 80,
-                                                                    fit: BoxFit.cover,
-                                                                    errorBuilder: (context, error, stackTrace) {
-                                                                      return Container(
-                                                                        width: 60,
-                                                                        height: 80,
-                                                                        color: Colors.grey[300],
-                                                                        child: const Icon(Icons.image_not_supported),
-                                                                      );
-                                                                    },
-                                                                  ),
-                                                                )
-                                                              : Container(
-                                                                  width: 60,
-                                                                  height: 80,
-                                                                  decoration: BoxDecoration(
-                                                                    color: Colors.grey[300],
-                                                                    borderRadius: BorderRadius.circular(4),
-                                                                  ),
-                                                                  child: const Icon(Icons.style),
-                                                                ),
-                                                          title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                                                          subtitle: setName.isNotEmpty ? Text(setName) : null,
-                                                          trailing: const Icon(Icons.chevron_right),
-                                                          onTap: () => Navigator.of(pickerCtx).pop(cardId),
-                                                        ),
-                                                      );
-                                                    },
-                                                  ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                });
-                              },
-                            );
-                            if (picked != null) setModalState(() => selected = (picked == '' ? null : picked));
-                          },
-                          child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'Select card', border: OutlineInputBorder()),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Builder(builder: (ctx2) {
-                                    String displayText;
-                                    if (selected == null || selected == '') {
-                                      displayText = 'None';
-                                    } else {
-                                      String? foundName;
-                                      for (final d in docs) {
-                                        final data = d.data() as Map<String, dynamic>;
-                                        final cardId = (data['cardId'] ?? d.id) as String;
-                                        if (cardId == selected) {
-                                          foundName = (data['name'] ?? cardId) as String;
-                                          break;
-                                        }
-                                      }
-                                      displayText = foundName ?? selected!;
-                                    }
-                                    return Text(displayText, overflow: TextOverflow.ellipsis);
-                                  }),
-                                ),
-                                const Icon(Icons.arrow_drop_down),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: () => Navigator.of(ctx).pop(selected ?? ''),
-                          child: const Text('Save'),
-                        ),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-
+    // Show card picker directly
+    final result = await _showCardPicker(id, name, current);
+    
+    // Handle the result
     if (result != null) {
       final cardId = result.isEmpty ? null : result;
       if (cardId == null) {
-        // Clearing the connected card locally and persist
+        // Clearing the connected card
         try {
-          _bleService.setConnectedCard(deviceId, null);
+          _bleService.setConnectedCard(id, null);
           try {
-            await _firestore.saveConnectedCardForDevice(deviceId, null);
+            await _firestore.saveConnectedCardForDevice(id, null);
           } catch (_) {}
           if (mounted) _setMessage('Cleared connected card');
         } catch (e) {
@@ -573,33 +228,20 @@ class _DevicesScreenState extends State<DevicesScreen> {
       }
 
       try {
-        // Verify the card exists in the user's collection before accepting it.
+        // Verify the card exists
         final doc = await _firestore.getCard(cardId);
         if (!doc.exists) {
           if (mounted) _setMessage('Card not found in your collection');
-          // Optionally inform the user with a dialog
-          if (mounted) {
-            await showDialog<void>(
-              context: context,
-              builder: (dctx) => AlertDialog(
-                title: const Text('Card Not Found'),
-                content: const Text('The specified card does not exist in your collection.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.of(dctx).pop(), child: const Text('OK')),
-                ],
-              ),
-            );
-          }
           return;
         }
 
-        // Save locally, persist, and attempt to send to device
-        _bleService.setConnectedCard(deviceId, cardId);
+        // Save and send to device
+        _bleService.setConnectedCard(id, cardId);
         try {
-          await _firestore.saveConnectedCardForDevice(deviceId, cardId);
+          await _firestore.saveConnectedCardForDevice(id, cardId);
         } catch (_) {}
         try {
-          await _bleService.sendCardId(deviceId, cardId);
+          await _bleService.sendCardId(id, cardId);
           if (mounted) _setMessage('Card updated and sent to device');
         } catch (e) {
           if (mounted) _setMessage('Card updated locally, send failed');
@@ -610,32 +252,258 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
-  Widget _buildDetailRow(String label, String? value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-          ),
-          Flexible(
-            child: Text(
-              value ?? 'N/A',
-              style: const TextStyle(fontSize: 14),
-              textAlign: TextAlign.right,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<String?> _showCardPicker(String deviceId, String deviceName, String? currentCardId) async {
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        String? selected = currentCardId;
+        return StatefulBuilder(
+          builder: (modalCtx, setModalState) {
+            return StreamBuilder<QuerySnapshot>(
+              stream: _firestore.getUserCards(),
+              builder: (c, snap) {
+                if (snap.hasError) return Center(child: Text('Failed to load cards: ${snap.error}'));
+                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                
+                final docs = snap.data!.docs;
+                // Sort by most recently added (lastAdded or addedAt)
+                final sortedDocs = docs.toList()..sort((a, b) {
+                  final aData = a.data() as Map<String, dynamic>;
+                  final bData = b.data() as Map<String, dynamic>;
+                  final aTime = (aData['lastAdded'] ?? aData['addedAt']) as Timestamp?;
+                  final bTime = (bData['lastAdded'] ?? bData['addedAt']) as Timestamp?;
+                  if (aTime == null && bTime == null) return 0;
+                  if (aTime == null) return 1;
+                  if (bTime == null) return -1;
+                  return bTime.compareTo(aTime);
+                });
 
-  bool _isValidValue(String? value) {
-    if (value == null || value.isEmpty) return false;
-    final invalid = ['n/a', 'unavailable', 'unknown', 'not available'];
-    return !invalid.contains(value.toLowerCase());
+                return Scaffold(
+                  appBar: AppBar(
+                    title: Text('Assign to $deviceName'),
+                    automaticallyImplyLeading: false,
+                    actions: [
+                      if (selected?.isNotEmpty ?? false)
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(selected),
+                          child: const Text('Done', style: TextStyle(color: Colors.white)),
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  body: sortedDocs.isEmpty
+                      ? const Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.style_outlined, size: 64, color: Colors.grey),
+                              SizedBox(height: 16),
+                              Text(
+                                'No cards in collection',
+                                style: TextStyle(fontSize: 18, color: Colors.grey),
+                              ),
+                              SizedBox(height: 8),
+                              Text(
+                                'Scan some cards first',
+                                style: TextStyle(fontSize: 14, color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                        )
+                      : GridView.builder(
+                          padding: const EdgeInsets.all(16),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            childAspectRatio: 0.58,
+                            crossAxisSpacing: 16,
+                            mainAxisSpacing: 16,
+                          ),
+                          itemCount: sortedDocs.length + 1,
+                          itemBuilder: (context, index) {
+                            // First item is "None" option
+                            if (index == 0) {
+                              final isSelected = selected == null || selected?.isEmpty == true;
+                              return GestureDetector(
+                                onTap: () {
+                                  setModalState(() => selected = '');
+                                  Navigator.of(ctx).pop('');
+                                },
+                                child: Card(
+                                  elevation: isSelected ? 8 : 4,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    side: isSelected
+                                        ? BorderSide(color: Theme.of(context).colorScheme.primary, width: 3)
+                                        : BorderSide.none,
+                                  ),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey[200],
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.block, size: 48, color: Colors.grey),
+                                        SizedBox(height: 8),
+                                        Text(
+                                          'None',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Clear assignment',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+
+                            final d = sortedDocs[index - 1];
+                            final data = d.data() as Map<String, dynamic>;
+                            final cardId = (data['cardId'] ?? d.id) as String;
+                            final quantity = data['quantity'] ?? 1;
+                            final isSelected = selected == cardId;
+
+                            return GestureDetector(
+                              onTap: () {
+                                setModalState(() => selected = cardId);
+                                Navigator.of(ctx).pop(cardId);
+                              },
+                              child: Card(
+                                elevation: isSelected ? 8 : 4,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: isSelected
+                                      ? BorderSide(color: Theme.of(context).colorScheme.primary, width: 3)
+                                      : BorderSide.none,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: Stack(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius: const BorderRadius.vertical(
+                                              top: Radius.circular(12),
+                                            ),
+                                            child: data['imageUrl'] != null
+                                                ? Image.network(
+                                                    data['imageUrl'],
+                                                    fit: BoxFit.cover,
+                                                    width: double.infinity,
+                                                    loadingBuilder: (context, child, loadingProgress) {
+                                                      if (loadingProgress == null) return child;
+                                                      return const Center(
+                                                        child: CircularProgressIndicator(),
+                                                      );
+                                                    },
+                                                    errorBuilder: (context, error, stackTrace) {
+                                                      return Container(
+                                                        color: Colors.grey[300],
+                                                        child: const Icon(Icons.error),
+                                                      );
+                                                    },
+                                                  )
+                                                : Container(
+                                                    color: Colors.grey[300],
+                                                    child: const Icon(Icons.image_not_supported),
+                                                  ),
+                                          ),
+                                          if (isSelected)
+                                            Positioned(
+                                              top: 8,
+                                              left: 8,
+                                              child: Container(
+                                                padding: const EdgeInsets.all(4),
+                                                decoration: BoxDecoration(
+                                                  color: Theme.of(context).colorScheme.primary,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: const Icon(
+                                                  Icons.check,
+                                                  color: Colors.white,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(8.0, 4.0, 8.0, 8.0),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            data['name'] ?? 'Unknown',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          Text(
+                                            _getSetName(data['set']),
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.normal,
+                                              fontSize: 10,
+                                              color: Colors.grey[600],
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Theme.of(context).colorScheme.primary,
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Text(
+                                              'x$quantity',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    return result;
   }
 
   String _getSetName(dynamic setField) {
