@@ -157,7 +157,7 @@ class _MyHomePageState extends State<MyHomePage> {
         ],
       ),
       body: _selectedIndex == 0
-          ? const DevicesScreen()
+          ? DevicesScreen(cardmarketClient: _cardmarketClient)
           : CollectionScreen(cardmarketClient: _cardmarketClient),
       floatingActionButton: _selectedIndex == 1
           ? FloatingActionButton(
