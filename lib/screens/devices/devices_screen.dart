@@ -21,12 +21,21 @@ class _DevicesScreenState extends State<DevicesScreen> {
   List<Map<String, dynamic>> _pairedDevices = [];
   StreamSubscription<List<String>>? _connectedIdsSub;
   StreamSubscription<QuerySnapshot>? _pairedDevicesSub;
-  StreamSubscription<bool>? _autoReconnectSub;
   final List<StreamSubscription> _connectionSubs = [];
 
   String? _lastMessage;
-  bool _autoReconnectEnabled = true;
+  Timer? _messageTimer;
   bool _hasAttemptedAutoReconnect = false;
+
+  void _setMessage(String message) {
+    setState(() => _lastMessage = message);
+    _messageTimer?.cancel();
+    _messageTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() => _lastMessage = null);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -34,11 +43,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
     _connectedIdsSub = _bleService.connectedDeviceIdsStream.listen((ids) {
       setState(() => _connectedDeviceIds = ids);
-    });
-
-    // Subscribe to auto-reconnect preference
-    _autoReconnectSub = _firestore.getAutoReconnectStream().listen((enabled) {
-      setState(() => _autoReconnectEnabled = enabled);
     });
 
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -61,24 +65,22 @@ class _DevicesScreenState extends State<DevicesScreen> {
         }
 
         // Attempt auto-reconnect once after initial load
-        if (!_hasAttemptedAutoReconnect && _autoReconnectEnabled) {
+        if (!_hasAttemptedAutoReconnect) {
           _hasAttemptedAutoReconnect = true;
           _autoReconnectToSavedDevices();
         }
       }, onError: (e) {
-        setState(() => _lastMessage = 'Could not load saved devices: ${e.toString()}');
+        _setMessage('Could not load saved devices: ${e.toString()}');
       });
     }
   }
 
   /// Automatically connect to saved devices
   Future<void> _autoReconnectToSavedDevices() async {
-    if (!_autoReconnectEnabled) return;
-
     // Ensure BLE is ready
     final bleReady = await _bleService.ensureBleReady();
     if (!bleReady) {
-      setState(() => _lastMessage = 'Auto-reconnect: Bluetooth not ready');
+      _setMessage('Auto-reconnect: Bluetooth not ready');
       return;
     }
 
@@ -99,7 +101,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         final sub = _bleService.connect(id).listen((state) {
           if (!mounted) return;
           if (state.connectionState == DeviceConnectionState.connected) {
-            setState(() => _lastMessage = 'Auto-connected to $name');
+            _setMessage('Auto-connected to $name');
           }
         });
         _connectionSubs.add(sub);
@@ -141,34 +143,39 @@ class _DevicesScreenState extends State<DevicesScreen> {
     );
   }
 
-  Future<void> _connectSavedDevice(String id, String name) async {
+  Future<void> _connectDevice(String id, String name) async {
     try {
       _bleService.registerDeviceName(id, name);
       final sub = _bleService.connect(id).listen((state) {
         if (!mounted) return;
-        setState(() => _lastMessage = 'Connection($name): ${state.connectionState}');
+        if (state.connectionState == DeviceConnectionState.connected) {
+          _setMessage('Connected to $name');
+        } else if (state.connectionState == DeviceConnectionState.disconnected) {
+          _setMessage('Disconnected from $name');
+        }
       });
       _connectionSubs.add(sub);
     } catch (e) {
-      if (mounted) setState(() => _lastMessage = 'Connect failed: $e');
+      if (mounted) _setMessage('Connect failed: $e');
     }
   }
 
   Future<void> _disconnectDevice(String id, String name) async {
     try {
       await _bleService.disconnect(id);
-      setState(() => _lastMessage = 'Disconnected $name');
+      _setMessage('Disconnected $name');
     } catch (e) {
-      setState(() => _lastMessage = 'Disconnect failed: $e');
+      _setMessage('Disconnect failed: $e');
     }
   }
 
   Future<void> _removeSavedDevice(String id, String name) async {
     try {
+      await _bleService.disconnect(id);
       await _firestore.removePairedDevice(id);
-      setState(() => _lastMessage = 'Removed saved device $name');
+      _setMessage('Removed device $name');
     } catch (e) {
-      setState(() => _lastMessage = 'Failed to remove device: $e');
+      _setMessage('Failed to remove device: $e');
     }
   }
 
@@ -333,9 +340,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
           try {
             await _firestore.saveConnectedCardForDevice(id, null);
           } catch (_) {}
-          if (mounted) setState(() => _lastMessage = 'Cleared connected card');
+          if (mounted) _setMessage('Cleared connected card');
         } catch (e) {
-          if (mounted) setState(() => _lastMessage = 'Failed to clear connected card: $e');
+          if (mounted) _setMessage('Failed to clear connected card: $e');
         }
         return;
       }
@@ -344,7 +351,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         // Verify the card exists in the user's collection before accepting it.
         final doc = await _firestore.getCard(cardId);
         if (!doc.exists) {
-          if (mounted) setState(() => _lastMessage = 'Card not found in your collection');
+          if (mounted) _setMessage('Card not found in your collection');
           // Optionally inform the user with a dialog
           if (mounted) {
             await showDialog<void>(
@@ -368,12 +375,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
         } catch (_) {}
         try {
           await _bleService.sendCardId(id, cardId);
-          if (mounted) setState(() => _lastMessage = 'Connected card updated and sent to device');
+          if (mounted) _setMessage('Card updated and sent to device');
         } catch (e) {
-          if (mounted) setState(() => _lastMessage = 'Card updated locally, failed to send: $e');
+          if (mounted) _setMessage('Card updated locally, send failed');
         }
       } catch (e) {
-        if (mounted) setState(() => _lastMessage = 'Failed to verify/update card: $e');
+        if (mounted) _setMessage('Failed to update card: $e');
       }
     }
   }
@@ -382,9 +389,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   @override
   void dispose() {
+    _messageTimer?.cancel();
     _connectedIdsSub?.cancel();
     _pairedDevicesSub?.cancel();
-    _autoReconnectSub?.cancel();
     for (final s in _connectionSubs) {
       s.cancel();
     }
@@ -398,25 +405,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Auto-reconnect setting
-          Card(
-            child: SwitchListTile(
-              title: const Text('Auto-reconnect to saved devices'),
-              subtitle: const Text('Automatically connect to previously paired devices on startup'),
-              value: _autoReconnectEnabled,
-              onChanged: (value) async {
-                try {
-                  await _firestore.setAutoReconnectEnabled(value);
-                  // State will update via stream subscription
-                } catch (e) {
-                  if (mounted) {
-                    setState(() => _lastMessage = 'Failed to update setting: $e');
-                  }
-                }
-              },
-            ),
-          ),
-          const SizedBox(height: 16),
           if (_lastMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
@@ -432,58 +420,56 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
             ),
           Expanded(
-            child: ListView(
-              children: [
-                const Text('Connected devices', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                if (_connectedDeviceIds.isEmpty)
-                  const ListTile(title: Text('No connected devices'))
-                else
-                  ..._connectedDeviceIds.map((id) {
-                    final name = _bleService.deviceName(id) ?? '';
-                    final card = _bleService.getConnectedCard(id);
-                    return ListTile(
-                      title: Text(name.isEmpty ? 'Unknown device' : name),
-                      subtitle: _buildCardSubtitle(card),
-                      onTap: () => _showDeviceModal(id, name),
-                      trailing: ElevatedButton(
-                        onPressed: () => _disconnectDevice(id, name),
-                        child: const Text('Disconnect'),
-                      ),
-                    );
-                  }),
-                const Divider(),
-                const SizedBox(height: 8),
-                const Text('Saved devices', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                if (_pairedDevices.isEmpty) const ListTile(title: Text('No saved devices')),
-                ..._pairedDevices.map((doc) {
-                  final id = (doc['deviceId'] ?? '') as String;
-                  final name = (doc['name'] ?? '') as String;
-                  final connected = _connectedDeviceIds.contains(id);
-                  final persistedCard = (doc['connectedCardId'] as String?);
-                  final card = persistedCard ?? _bleService.getConnectedCard(id);
-                  return ListTile(
-                    title: Text(name.isEmpty ? 'Unknown device' : name),
-                    subtitle: _buildCardSubtitle(card),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+            child: _pairedDevices.isEmpty
+                ? const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        ElevatedButton(
-                          onPressed: connected ? () => _disconnectDevice(id, name) : () => _connectSavedDevice(id, name),
-                          child: Text(connected ? 'Disconnect' : 'Connect'),
+                        Icon(Icons.bluetooth_searching, size: 64, color: Colors.grey),
+                        SizedBox(height: 16),
+                        Text(
+                          'No devices paired',
+                          style: TextStyle(fontSize: 18, color: Colors.grey),
                         ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _removeSavedDevice(id, name),
+                        SizedBox(height: 8),
+                        Text(
+                          'Tap the + button to add devices',
+                          style: TextStyle(fontSize: 14, color: Colors.grey),
                         ),
                       ],
                     ),
-                  );
-                }).toList(),
-              ],
-            ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 80), // Bottom padding for FAB
+                    children: [
+                      const Text('Connected devices', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      const SizedBox(height: 8),
+                      ..._pairedDevices.map((doc) {
+                        final id = (doc['deviceId'] ?? '') as String;
+                        final name = (doc['name'] ?? '') as String;
+                        final connected = _connectedDeviceIds.contains(id);
+                        final persistedCard = (doc['connectedCardId'] as String?);
+                        final card = persistedCard ?? _bleService.getConnectedCard(id);
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: ListTile(
+                            leading: Icon(
+                              connected ? Icons.bluetooth_connected : Icons.bluetooth,
+                              color: connected ? Colors.green : Colors.grey,
+                            ),
+                            title: Text(name.isEmpty ? 'Unknown device' : name),
+                            subtitle: _buildCardSubtitle(card),
+                            onTap: connected ? () => _showDeviceModal(id, name) : null,
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => _removeSavedDevice(id, name),
+                              tooltip: 'Remove device',
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ],
+                  ),
           ),
         ],
       ),
