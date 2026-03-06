@@ -95,6 +95,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
     for (final device in _pairedDevices) {
       final id = (device['deviceId'] ?? '') as String;
       final name = (device['name'] ?? '') as String;
+      // Capture the persisted card assignment from Firestore data as the source of truth.
+      // Using the in-memory BleService cache alone can race: the async BLE callback may
+      // fire before setConnectedCard has been called for this session.
+      final persistedCard = (device['connectedCardId'] as String?) ?? '';
       
       if (id.isEmpty || _connectedDeviceIds.contains(id)) {
         continue; // Skip if already connected
@@ -109,9 +113,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
           if (!mounted) return;
           if (state.connectionState == DeviceConnectionState.connected) {
             _setMessage('Auto-connected to $name');
-            // Prompt to assign card if this is a new connection and no card is assigned
-            final card = _bleService.getConnectedCard(id);
-            if (!_promptedDevices.contains(id) && (card == null || card.isEmpty)) {
+            // Prefer the Firestore-backed card; fall back to BleService memory.
+            final card = persistedCard.isNotEmpty ? persistedCard : (_bleService.getConnectedCard(id) ?? '');
+            if (!_promptedDevices.contains(id) && card.isEmpty) {
               _promptedDevices.add(id);
               Future.delayed(const Duration(milliseconds: 500), () {
                 if (mounted) _promptToAssignCard(id, name);
@@ -281,7 +285,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
                 return Scaffold(
                   appBar: AppBar(
-                    title: Text('Assign to $deviceName'),
                     automaticallyImplyLeading: false,
                     actions: [
                       if (selected?.isNotEmpty ?? false)
