@@ -215,22 +215,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final result = await _showCardPicker(id, name, current);
     
     // Handle the result
-    if (result != null) {
-      final cardId = result.isEmpty ? null : result;
-      if (cardId == null) {
-        // Clearing the connected card
-        try {
-          _bleService.setConnectedCard(id, null);
-          try {
-            await _firestore.saveConnectedCardForDevice(id, null);
-          } catch (_) {}
-          if (mounted) _setMessage('Cleared connected card');
-        } catch (e) {
-          if (mounted) _setMessage('Failed to clear connected card: $e');
-        }
-        return;
-      }
-
+    if (result != null && result.isNotEmpty) {
+      final cardId = result;
       try {
         // Verify the card exists
         final doc = await _firestore.getCard(cardId);
@@ -246,7 +232,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
         } catch (_) {}
         try {
           await _bleService.sendCardId(id, cardId);
-          if (mounted) _setMessage('Card updated and sent to device');
         } catch (e) {
           if (mounted) _setMessage('Card updated locally, send failed');
         }
@@ -343,56 +328,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             crossAxisSpacing: 16,
                             mainAxisSpacing: 16,
                           ),
-                          itemCount: sortedDocs.length + 1,
+                          itemCount: sortedDocs.length,
                           itemBuilder: (context, index) {
-                            // First item is "None" option
-                            if (index == 0) {
-                              final isSelected = selected == null || selected?.isEmpty == true;
-                              return GestureDetector(
-                                onTap: () {
-                                  setModalState(() => selected = '');
-                                  Navigator.of(ctx).pop('');
-                                },
-                                child: Card(
-                                  elevation: isSelected ? 8 : 4,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    side: isSelected
-                                        ? BorderSide(color: Theme.of(context).colorScheme.primary, width: 3)
-                                        : BorderSide.none,
-                                  ),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.grey[200],
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.block, size: 48, color: Colors.grey),
-                                        SizedBox(height: 8),
-                                        Text(
-                                          'None',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 16,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Clear assignment',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.grey,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-
-                            final d = sortedDocs[index - 1];
+                            final d = sortedDocs[index];
                             final data = d.data() as Map<String, dynamic>;
                             final cardId = (data['cardId'] ?? d.id) as String;
                             final quantity = data['quantity'] ?? 1;
