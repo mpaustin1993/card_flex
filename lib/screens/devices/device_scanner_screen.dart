@@ -15,6 +15,7 @@ class _DeviceScannerScreenState extends State<DeviceScannerScreen> {
   final BleService _bleService = BleService();
   final FirestoreService _firestore = FirestoreService();
   List<DiscoveredDevice> _bleDevices = [];
+  final Set<String> _pairedDeviceIds = {};
   bool _loading = false;
   String? _lastMessage;
 
@@ -70,7 +71,10 @@ class _DeviceScannerScreenState extends State<DeviceScannerScreen> {
       _bleService.connect(d.id).listen((state) async {
         setState(() => _lastMessage = 'Connection(${d.name}): ${state.connectionState}');
         if (state.connectionState == DeviceConnectionState.connected) {
-          setState(() => _lastMessage = 'Connected to ${d.name}');
+          setState(() {
+            _lastMessage = 'Connected to ${d.name}';
+            _pairedDeviceIds.add(d.id);
+          });
           try {
             await _firestore.savePairedDevice(d.id, d.name);
           } catch (e) {
@@ -95,41 +99,87 @@ class _DeviceScannerScreenState extends State<DeviceScannerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                ElevatedButton.icon(
-                  onPressed: _loading ? null : _scan,
-                  icon: const Icon(Icons.search),
-                  label: const Text('Scan Devices'),
+            if (_lastMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8.0),
+                child: Text(
+                  _lastMessage!,
+                  style: TextStyle(
+                    color: _lastMessage!.contains('failed') || _lastMessage!.contains('Failed') || _lastMessage!.contains('not ready')
+                        ? Colors.red
+                        : Colors.green,
+                    fontSize: 12,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(width: 12),
-                if (_loading) const CircularProgressIndicator(),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_lastMessage != null) Text(_lastMessage!),
-            const SizedBox(height: 12),
+              ),
             Expanded(
               child: _bleDevices.isEmpty
-                  ? const Center(child: Text('No Card Flex devices found'))
-                  : ListView.separated(
-                      itemCount: _bleDevices.length,
-                      separatorBuilder: (_, __) => const Divider(),
-                      itemBuilder: (context, index) {
-                        final d = _bleDevices[index];
-                        return ListTile(
-                          title: Text(d.name.isEmpty ? d.id : d.name),
-                          subtitle: Text(d.id),
-                          trailing: ElevatedButton(
-                            onPressed: () => _connectToDevice(d),
-                            child: const Text('Connect'),
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _loading ? Icons.bluetooth_searching : Icons.bluetooth_disabled,
+                            size: 64,
+                            color: Colors.grey,
                           ),
-                        );
-                      },
+                          const SizedBox(height: 16),
+                          Text(
+                            _loading ? 'Scanning...' : 'No devices found',
+                            style: const TextStyle(fontSize: 18, color: Colors.grey),
+                          ),
+                          const SizedBox(height: 8),
+                          if (!_loading)
+                            const Text(
+                              'Tap the search button to scan',
+                              style: TextStyle(fontSize: 14, color: Colors.grey),
+                            ),
+                          if (_loading) const SizedBox(height: 16),
+                          if (_loading) const CircularProgressIndicator(),
+                        ],
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.only(bottom: 80),
+                      children: [
+                        Row(
+                          children: [
+                            const Text('Nearby Devices', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                            const SizedBox(width: 8),
+                            if (_loading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ..._bleDevices.map((d) {
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            child: ListTile(
+                              leading: Icon(
+                                _pairedDeviceIds.contains(d.id) ? Icons.bluetooth_connected : Icons.bluetooth,
+                                color: _pairedDeviceIds.contains(d.id) ? Colors.green : Colors.grey,
+                              ),
+                              title: Text(d.name.isEmpty ? 'Unknown device' : d.name),
+                              subtitle: Text(d.id, style: const TextStyle(fontSize: 11)),
+                              trailing: _pairedDeviceIds.contains(d.id)
+                                  ? const Icon(Icons.check_circle, color: Colors.green)
+                                  : ElevatedButton(
+                                      onPressed: () => _connectToDevice(d),
+                                      child: const Text('Add'),
+                                    ),
+                            ),
+                          );
+                        }).toList(),
+                      ],
                     ),
             ),
           ],
         ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _loading ? null : _scan,
+        tooltip: 'Scan for devices',
+        child: _loading ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Icon(Icons.search),
       ),
     );
   }
