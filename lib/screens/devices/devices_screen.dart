@@ -260,6 +260,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) {
         String? selected = currentCardId;
         return StatefulBuilder(
@@ -283,22 +284,39 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   return bTime.compareTo(aTime);
                 });
 
-                return Scaffold(
-                  appBar: AppBar(
-                    automaticallyImplyLeading: false,
-                    actions: [
-                      if (selected?.isNotEmpty ?? false)
-                        TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(selected),
-                          child: const Text('Done', style: TextStyle(color: Colors.white)),
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(ctx).pop(),
+                return Column(
+                  mainAxisSize: MainAxisSize.max,
+                  children: [
+                    // Drag handle
+                    Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[400],
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                    ],
-                  ),
-                  body: sortedDocs.isEmpty
+                    ),
+                    // Header row
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                      child: Row(
+                        children: [
+                          const Text(
+                            'Select a Card',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.of(ctx).pop(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: sortedDocs.isEmpty
                       ? const Center(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -498,7 +516,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             );
                           },
                         ),
-                );
+                    ),  // Expanded
+                  ],
+                );  // Column
               },
             );
           },
