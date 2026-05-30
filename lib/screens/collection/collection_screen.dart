@@ -37,7 +37,10 @@ class _CollectionScreenState extends State<CollectionScreen> {
 
         // Prefetch prices for visible cards in background
         try {
-          final ids = cards.map((d) => d.id as String).toList();
+          final ids = cards.map((d) {
+            final data = d.data() as Map<String, dynamic>;
+            return (data['cardId'] as String?) ?? d.id;
+          }).toList();
           PriceCache.instance.prefetch(ids, _cardmarketClient);
         } catch (e, st) {
           Logger.debug('Prefetch failed: $e\n$st');
@@ -84,6 +87,8 @@ class _CollectionScreenState extends State<CollectionScreen> {
             final gradingCompany = card['gradingCompany'] as String?;
             final grade = card['grade'] as String?;
             final isGraded = gradingCompany != null && grade != null;
+            // Graded cards use a composite doc ID — use the stored base card ID for price lookups.
+            final baseCardId = (card['cardId'] as String?) ?? cardId;
 
             Future<void> _deleteCard() async {
               final confirm = await showDialog<bool>(
@@ -132,13 +137,13 @@ class _CollectionScreenState extends State<CollectionScreen> {
               String rawPrice = 'N/A';
 
               try {
-                rawPrice = await PriceCache.instance.getPrice(cardId, _cardmarketClient);
+                rawPrice = await PriceCache.instance.getPrice(baseCardId, _cardmarketClient);
               } catch (e, st) {
-                Logger.error('Price lookup failed for cardId=$cardId: $e\n$st');
+                Logger.error('Price lookup failed for cardId=$baseCardId: $e\n$st');
                 rawPrice = 'Unavailable';
               }
 
-              final gradedPrices = PriceCache.instance.getGradedPrices(cardId);
+              final gradedPrices = PriceCache.instance.getGradedPrices(baseCardId);
 
               await showDialog(
                 context: context,
@@ -451,7 +456,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           FutureBuilder<String>(
-                            future: PriceCache.instance.getPrice(cardId, _cardmarketClient),
+                            future: PriceCache.instance.getPrice(baseCardId, _cardmarketClient),
                             builder: (context, snapshot) {
                               final gradeLabel = _getGradeLabel(gradingCompany, grade);
                               String priceStr = '';
@@ -460,7 +465,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
                                 final rawPrice = snapshot.data!;
                                 if (rawPrice != 'Unavailable' && rawPrice != 'N/A') {
                                   if (isGraded) {
-                                    final gradedPrices = PriceCache.instance.getGradedPrices(cardId);
+                                    final gradedPrices = PriceCache.instance.getGradedPrices(baseCardId);
                                     final gradedEntry = gradedPrices[gradingCompany]?[grade];
                                     priceStr = gradedEntry != null
                                         ? CardmarketPriceExtractor.formatGradePrice(gradedEntry)

@@ -332,7 +332,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           itemBuilder: (context, index) {
                             final d = sortedDocs[index];
                             final data = d.data() as Map<String, dynamic>;
-                            final cardId = (data['cardId'] ?? d.id) as String;
+                            final cardId = d.id;
                             final quantity = data['quantity'] ?? 1;
                             final isSelected = selected == cardId;
 
