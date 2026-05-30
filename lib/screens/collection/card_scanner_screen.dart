@@ -25,6 +25,8 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
   File? _selectedImage;
   Map<String, dynamic>? _scannedCard;
   int? _selectedCandidateIndex;
+  String? _selectedGradingCompany;
+  String? _selectedGrade;
 
   Future<void> _processImage(String imagePath) async {
     try {
@@ -35,6 +37,8 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
         _selectedImage = File(imagePath);
         _isProcessing = true;
         _scannedCard = null;
+        _selectedGradingCompany = null;
+        _selectedGrade = null;
         _showCamera = false; // Hide camera after capture
       });
 
@@ -496,7 +500,23 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                 expansionName = null;
                               }
 
-                              final price = CardmarketPriceExtractor.extractUsdPrice(first);
+                              final rawPrice = CardmarketPriceExtractor.extractUsdPrice(first);
+                              final gradedPrices = CardmarketPriceExtractor.extractGradedPrices(first);
+
+                              // Resolve the price line: graded if a grade is selected, otherwise raw.
+                              final String displayPrice;
+                              final String displayLabel;
+                              if (_selectedGradingCompany != null &&
+                                  _selectedGrade != null &&
+                                  (gradedPrices[_selectedGradingCompany]?.containsKey(_selectedGrade) ?? false)) {
+                                displayPrice = CardmarketPriceExtractor.formatGradePrice(
+                                  gradedPrices[_selectedGradingCompany]![_selectedGrade]!,
+                                );
+                                displayLabel = '${_selectedGradingCompany!.toUpperCase()} $_selectedGrade';
+                              } else {
+                                displayPrice = rawPrice;
+                                displayLabel = 'Raw';
+                              }
 
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -507,8 +527,74 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                     Text(expansionName, style: TextStyle(color: Colors.grey[700])),
                                   if (rarity.isNotEmpty)
                                     Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[700])),
-                                  if (price != 'Unavailable')
-                                    Text('Market Price: $price', style: TextStyle(color: Colors.grey[700])),
+                                  if (displayPrice != 'Unavailable')
+                                    Text('Market Price: $displayPrice ($displayLabel)', style: TextStyle(color: Colors.grey[700])),
+                                  if (gradedPrices.isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        const Text(
+                                          'Grading Company',
+                                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                                        ),
+                                        const Spacer(),
+                                        if (_selectedGradingCompany != null)
+                                          GestureDetector(
+                                            onTap: () => setState(() {
+                                              _selectedGradingCompany = null;
+                                              _selectedGrade = null;
+                                            }),
+                                            child: Container(
+                                              padding: const EdgeInsets.all(3),
+                                              decoration: BoxDecoration(
+                                                color: Colors.grey.shade300,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(Icons.close, size: 14, color: Colors.black87),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    DropdownButton<String>(
+                                      value: _selectedGradingCompany,
+                                      hint: const Text('Select company', style: TextStyle(fontSize: 13)),
+                                      isExpanded: true,
+                                      isDense: true,
+                                      items: gradedPrices.keys.map((company) {
+                                        return DropdownMenuItem(
+                                          value: company,
+                                          child: Text(company.toUpperCase(), style: const TextStyle(fontSize: 13)),
+                                        );
+                                      }).toList(),
+                                      onChanged: (company) => setState(() {
+                                        _selectedGradingCompany = company;
+                                        _selectedGrade = null;
+                                      }),
+                                    ),
+                                    if (_selectedGradingCompany != null && gradedPrices.containsKey(_selectedGradingCompany)) ...[
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: gradedPrices[_selectedGradingCompany]!.entries.map((e) {
+                                          final selected = _selectedGrade == e.key;
+                                          return ChoiceChip(
+                                            label: Text(e.key),
+                                            selected: selected,
+                                            selectedColor: Theme.of(context).colorScheme.primaryContainer,
+                                            onSelected: (_) => setState(() {
+                                              _selectedGrade = selected ? null : e.key;
+                                            }),
+                                            labelStyle: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                                            ),
+                                          );
+                                        }).toList(),
+                                      ),
+                                    ],
+                                  ],
                                 ],
                               );
                             } catch (_) {
@@ -538,6 +624,8 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                   onTap: () {
                                     setState(() {
                                       _selectedCandidateIndex = idx;
+                                      _selectedGradingCompany = null;
+                                      _selectedGrade = null;
                                     });
                                   },
                                   child: AnimatedContainer(

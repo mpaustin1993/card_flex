@@ -350,6 +350,7 @@ class CardScannerService {
                         m['hp'] = c['hp'];
                         m['supertype'] = c['supertype'];
                         m['subtypes'] = c['subtypes'];
+                        m['prices'] = c['prices'];
                         mapped.add(m);
                       }
                       result['multipleCandidates'] = true;
@@ -460,6 +461,7 @@ class CardScannerService {
                 m['hp'] = c['hp'];
                 m['supertype'] = c['supertype'];
                 m['subtypes'] = c['subtypes'];
+                m['prices'] = c['prices'];
                 m['artistId'] = artistId;
                 mapped.add(m);
               }
