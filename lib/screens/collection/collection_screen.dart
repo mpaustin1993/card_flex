@@ -287,7 +287,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
                                   ),
                                 ],
                               ],
-                              if (card['gradingCompany'] == null) ...[
+                              if (selectedCompany == null) ...[
                                 const SizedBox(height: 8),
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -314,7 +314,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
                                         ),
                                         Padding(
                                           padding: const EdgeInsets.symmetric(horizontal: 10),
-                                          child: Text('$dialogQuantity', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                          child: Text('$dialogQuantity', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                                         ),
                                         SizedBox(
                                           width: 30,
