@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Card Flex</string>
+	<string>Flex Box</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>card_flex</string>
+	<string>Flex Box</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -49,7 +49,7 @@
 
 	<!-- Local network permission for mDNS / device discovery -->
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Card Flex needs access to local network devices to discover and connect to nearby devices on your Wi‑Fi network.</string>
+	<string>Flex Box needs access to local network devices to discover and connect to nearby devices on your Wi‑Fi network.</string>
 
 	<!-- Declare Bonjour/mDNS service types the app will browse -->
 	<key>NSBonjourServices</key>
@@ -60,7 +60,7 @@
 
 	<!-- Bluetooth usage description for iOS -->
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Card Flex needs Bluetooth access to discover and connect to nearby devices.</string>
+	<string>Flex Box needs Bluetooth access to discover and connect to nearby devices.</string>
 
 	<!-- Optional: allow bluetooth background mode if you need background central operations -->
 	<key>UIBackgroundModes</key>

@@ -35,7 +35,7 @@ class _DeviceScannerScreenState extends State<DeviceScannerScreen> {
       }
 
       _bleDevices.clear();
-      final sub = _bleService.scanForCardFlexDevices(useServiceFilter: false).listen((d) {
+      final sub = _bleService.scanForFlexBoxDevices(useServiceFilter: false).listen((d) {
         setState(() {
           final exists = _bleDevices.any((e) => e.id == d.id);
           if (!exists) _bleDevices.add(d);

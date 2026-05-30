@@ -180,7 +180,7 @@ class _SignUpState extends State<SignUp> {
                           ),
                           const SizedBox(height: 16),
                           Text(
-                            'Join Card Flex',
+                            'Join Flex Box',
                             style: Theme.of(context).textTheme.headlineLarge
                                 ?.copyWith(
                                   fontWeight: FontWeight.bold,

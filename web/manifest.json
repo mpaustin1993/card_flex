@@ -1,6 +1,6 @@
 {
-    "name": "card_flex",
-    "short_name": "card_flex",
+    "name": "Flex Box",
+    "short_name": "Flex Box",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

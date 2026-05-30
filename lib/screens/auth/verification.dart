@@ -49,7 +49,7 @@ class _EmailVerificationState extends State<EmailVerification> {
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (context) => const MyHomePage(title: 'Card Flex'),
+              builder: (context) => const MyHomePage(title: 'Flex Box'),
             ),
           );
         }

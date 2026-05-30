@@ -1,6 +1,6 @@
-# card_flex
+# Flex Box
 
-A new Flutter project.
+A Flutter application.
 
 ## Getting Started
 

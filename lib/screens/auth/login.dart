@@ -196,7 +196,7 @@ class _LoginState extends State<Login> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Card Flex',
+                          'Flex Box',
                           style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: Theme.of(context).colorScheme.primary,

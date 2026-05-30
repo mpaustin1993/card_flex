@@ -23,7 +23,7 @@ class BleService {
 
 
 
-  // Shared service UUID for CardFlex devices
+  // Shared service UUID for Flex Box devices
   final Uuid _serviceUuid = Uuid.parse('4fafc201-1fb5-459e-8fcc-c5c9c331914b');
 
   Uuid get serviceUuid => _serviceUuid;
@@ -50,20 +50,20 @@ class BleService {
   /// Convenience: scan for all BLE devices (no service filter)
   Stream<DiscoveredDevice> scanForAllDevices() => scanForDevices(withServices: []);
 
-  // Name prefix used by Card Flex firmware advertisements
-  static const String _cardFlexNamePrefix = 'CARD FLEX';
+  // Name prefix used by Flex Box firmware advertisements
+  static const String _flexBoxNamePrefix = 'CARD FLEX';
 
-  /// Scan only for Card Flex devices. This filters discovered devices by:
+  /// Scan only for Flex Box devices. This filters discovered devices by:
   /// - device name starting with the `CARD FLEX` prefix (case-insensitive), OR
-  /// - advertising the shared service UUID used by Card Flex devices.
+  /// - advertising the shared service UUID used by Flex Box devices.
   ///
   /// The scan itself may be service-filtered for efficiency; by default it
   /// scans all devices then filters by name or advertised services.
-  Stream<DiscoveredDevice> scanForCardFlexDevices({bool useServiceFilter = false}) {
+  Stream<DiscoveredDevice> scanForFlexBoxDevices({bool useServiceFilter = false}) {
     final base = useServiceFilter ? scanForServiceDevices() : scanForAllDevices();
     return base.where((d) {
       final name = (d.name ?? '').toUpperCase();
-      final bool nameMatch = name.contains(_cardFlexNamePrefix);
+      final bool nameMatch = name.contains(_flexBoxNamePrefix);
       // `serviceUuids` may be a list of strings; compare against the UUID string.
       final advertised = (d.serviceUuids ?? []).map((e) => e.toString()).toList();
       final bool serviceMatch = advertised.contains(_serviceUuid.toString());

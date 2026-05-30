@@ -12,7 +12,7 @@
     <!-- Location may be required on some Android versions for BLE scanning -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <application
-        android:label="card_flex"
+        android:label="Flex Box"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
