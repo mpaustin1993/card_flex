@@ -5,9 +5,10 @@ import 'package:card_flex/services/logger.dart';
 
 class _PriceEntry {
   final String price;
+  final Map<String, Map<String, Map<String, dynamic>>> gradedPrices;
   final DateTime timestamp;
 
-  _PriceEntry(this.price) : timestamp = DateTime.now();
+  _PriceEntry(this.price, this.gradedPrices) : timestamp = DateTime.now();
 }
 
 class PriceCache {
@@ -41,6 +42,12 @@ class PriceCache {
         await Future.delayed(minDelay - elapsed);
       }
     }
+  }
+
+  Map<String, Map<String, Map<String, dynamic>>> getGradedPrices(String cardId) {
+    final entry = _cache[cardId];
+    if (entry != null && _isFresh(entry)) return entry.gradedPrices;
+    return {};
   }
 
   Future<String> getPrice(String cardId, CardmarketClient? client) async {
@@ -84,12 +91,13 @@ class PriceCache {
       final resp = await client.searchCardsById(cardId);
       final first = CardmarketResponseParser.extractFirstCard(resp);
       final price = CardmarketPriceExtractor.extractUsdPrice(first as Map<String, dynamic>?);
+      final gradedPrices = CardmarketPriceExtractor.extractGradedPrices(first);
       final resolved = price ?? 'Unavailable';
-      _cache[cardId] = _PriceEntry(resolved);
+      _cache[cardId] = _PriceEntry(resolved, gradedPrices);
       return resolved;
     } catch (e, st) {
       Logger.error('PriceCache fetch failed for $cardId: $e\n$st');
-      _cache[cardId] = _PriceEntry('Unavailable');
+      _cache[cardId] = _PriceEntry('Unavailable', {});
       return 'Unavailable';
     } finally {
       _activeRequests--;

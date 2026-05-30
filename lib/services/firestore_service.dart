@@ -6,32 +6,49 @@ class FirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  /// Add a card to user's collection
+  /// Add a card to user's collection.
+  /// Graded cards (gradingCompany + grade set) get their own document so that
+  /// a PSA 10 and a raw copy of the same card appear as separate entries.
+  /// Raw cards share a document keyed by cardId and increment quantity.
   Future<void> addCardToCollection(Map<String, dynamic> cardData) async {
     final userId = _auth.currentUser?.uid;
     Logger.debug('Firestore addCardToCollection currentUser uid: $userId');
     if (userId == null) throw Exception('User not authenticated');
 
     final cardId = cardData['id'] as String;
+    final gradingCompany = cardData['gradingCompany'] as String?;
+    final grade = cardData['grade'] as String?;
+    final isGraded = gradingCompany != null && grade != null;
 
-    // Reference to user's cards collection
+    // Graded cards use a composite doc ID; raw cards use the base card ID.
+    final String docId;
+    if (isGraded) {
+      final safeCompany = gradingCompany.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
+      final safeGrade = grade.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
+      docId = '${cardId}_${safeCompany}_$safeGrade';
+    } else {
+      docId = cardId;
+    }
+
     final cardRef = _firestore
         .collection('users')
         .doc(userId)
         .collection('cards')
-        .doc(cardId);
+        .doc(docId);
 
-    // Check if card already exists
     final doc = await cardRef.get();
-    
+
     if (doc.exists) {
-      // Increment quantity if card already exists
-      await cardRef.update({
-        'quantity': FieldValue.increment(1),
-        'lastAdded': FieldValue.serverTimestamp(),
-      });
+      if (isGraded) {
+        // Graded slabs are unique — just refresh the timestamp.
+        await cardRef.update({'lastAdded': FieldValue.serverTimestamp()});
+      } else {
+        await cardRef.update({
+          'quantity': FieldValue.increment(1),
+          'lastAdded': FieldValue.serverTimestamp(),
+        });
+      }
     } else {
-      // Add new card
       await cardRef.set({
         'cardId': cardId,
         'name': cardData['name'],
@@ -45,6 +62,8 @@ class FirestoreService {
         'supertype': cardData['supertype'],
         'subtypes': cardData['subtypes'],
         'quantity': 1,
+        'gradingCompany': gradingCompany,
+        'grade': grade,
         'addedAt': FieldValue.serverTimestamp(),
         'lastAdded': FieldValue.serverTimestamp(),
       });
@@ -146,6 +165,19 @@ class FirestoreService {
         .collection('cards')
         .doc(cardId)
         .delete();
+  }
+
+  /// Update the grading company and grade for a card. Pass nulls to reset to Raw.
+  Future<void> updateCardGrade(String cardId, String? gradingCompany, String? grade) {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) throw Exception('User not authenticated');
+
+    return _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('cards')
+        .doc(cardId)
+        .update({'gradingCompany': gradingCompany, 'grade': grade});
   }
 
   /// Update card quantity

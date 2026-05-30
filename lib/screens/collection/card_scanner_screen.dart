@@ -167,7 +167,10 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
           return;
         }
 
-        final candidate = (_scannedCard?['candidates'] as List).elementAt(_selectedCandidateIndex!) as Map<String, dynamic>;
+        final rawCandidate = (_scannedCard?['candidates'] as List).elementAt(_selectedCandidateIndex!) as Map<String, dynamic>;
+        final candidate = Map<String, dynamic>.from(rawCandidate)
+          ..['gradingCompany'] = _selectedGradingCompany
+          ..['grade'] = _selectedGrade;
         final success = await _scannerService.addCandidateToCollection(candidate);
         
         // Haptic feedback for success/failure
@@ -199,7 +202,12 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
 
       // Otherwise, if scanner produced a candidate, prefer using the scanner helper.
       final canAdd = _scannedCard?['canAddToCollection'] == true;
-      final candidate = _scannedCard?['cardToAdd'] as Map<String, dynamic>?;
+      final rawCandidate = _scannedCard?['cardToAdd'] as Map<String, dynamic>?;
+      final candidate = rawCandidate != null
+          ? (Map<String, dynamic>.from(rawCandidate)
+              ..['gradingCompany'] = _selectedGradingCompany
+              ..['grade'] = _selectedGrade)
+          : null;
 
       if (canAdd && candidate != null) {
         final success = await _scannerService.addCandidateToCollection(candidate);

@@ -126,57 +126,163 @@ class _CollectionScreenState extends State<CollectionScreen> {
             }
 
             Future<void> _showCardDetail() async {
-              String price = 'N/A';
+              String rawPrice = 'N/A';
 
               try {
-                price = await PriceCache.instance.getPrice(cardId, _cardmarketClient);
+                rawPrice = await PriceCache.instance.getPrice(cardId, _cardmarketClient);
               } catch (e, st) {
                 Logger.error('Price lookup failed for cardId=$cardId: $e\n$st');
-                price = 'Unavailable';
+                rawPrice = 'Unavailable';
               }
+
+              final gradedPrices = PriceCache.instance.getGradedPrices(cardId);
 
               await showDialog(
                 context: context,
-                builder: (context) => AlertDialog(
-                  content: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (card['imageUrl'] != null)
-                          Center(
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 16.0),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.network(
-                                  card['imageUrl']!,
-                                  height: 300,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) => const Icon(Icons.error),
+                builder: (context) {
+                  String? selectedCompany = card['gradingCompany'] as String?;
+                  String? selectedGrade = card['grade'] as String?;
+
+                  return StatefulBuilder(
+                    builder: (context, setDialogState) {
+                      final String displayPrice;
+                      final String displayLabel;
+                      if (selectedCompany != null &&
+                          selectedGrade != null &&
+                          (gradedPrices[selectedCompany]?.containsKey(selectedGrade) ?? false)) {
+                        displayPrice = CardmarketPriceExtractor.formatGradePrice(
+                          gradedPrices[selectedCompany]![selectedGrade]!,
+                        );
+                        displayLabel = '${selectedCompany!.toUpperCase()} $selectedGrade';
+                      } else {
+                        displayPrice = rawPrice;
+                        displayLabel = 'Raw';
+                      }
+
+                      return AlertDialog(
+                        content: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (card['imageUrl'] != null)
+                                Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 16.0),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.network(
+                                        card['imageUrl']!,
+                                        height: 300,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (context, error, stackTrace) => const Icon(Icons.error),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
+                              if (_isValidValue(card['name']))
+                                _buildDetailRow('Name', card['name']),
+                              if (_isValidValue(_getSetName(card['set'])))
+                                _buildDetailRow('Set', _getSetName(card['set'])),
+                              if (_isValidValue(card['rarity']))
+                                _buildDetailRow('Rarity', card['rarity']),
+                              if (_isValidValue(displayPrice))
+                                _buildDetailRow(
+                                  'Market Price',
+                                  '$displayPrice ($displayLabel)',
+                                ),
+                              if (gradedPrices.isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    const Text(
+                                      'Grading Company',
+                                      style: TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                    const Spacer(),
+                                    if (selectedCompany != null)
+                                      GestureDetector(
+                                        onTap: () {
+                                          setDialogState(() {
+                                            selectedCompany = null;
+                                            selectedGrade = null;
+                                          });
+                                          _firestoreService.updateCardGrade(cardId, null, null);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.all(3),
+                                          decoration: BoxDecoration(
+                                            color: Colors.grey.shade300,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(Icons.close, size: 14, color: Colors.black87),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                DropdownButton<String>(
+                                  value: selectedCompany,
+                                  hint: const Text('Select company', style: TextStyle(fontSize: 13)),
+                                  isExpanded: true,
+                                  isDense: true,
+                                  items: gradedPrices.keys.map((company) {
+                                    return DropdownMenuItem(
+                                      value: company,
+                                      child: Text(company.toUpperCase(), style: const TextStyle(fontSize: 13)),
+                                    );
+                                  }).toList(),
+                                  onChanged: (company) => setDialogState(() {
+                                    selectedCompany = company;
+                                    selectedGrade = null;
+                                  }),
+                                ),
+                                if (selectedCompany != null && gradedPrices.containsKey(selectedCompany)) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: gradedPrices[selectedCompany]!.entries.map((e) {
+                                      final isSelected = selectedGrade == e.key;
+                                      return ChoiceChip(
+                                        label: Text(e.key),
+                                        selected: isSelected,
+                                        selectedColor: Theme.of(context).colorScheme.primaryContainer,
+                                        onSelected: (_) {
+                                          final newGrade = isSelected ? null : e.key;
+                                          setDialogState(() => selectedGrade = newGrade);
+                                          _firestoreService.updateCardGrade(
+                                            cardId,
+                                            newGrade != null ? selectedCompany : null,
+                                            newGrade,
+                                          );
+                                        },
+                                        labelStyle: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ],
+                              if (card['gradingCompany'] == null) ...[
+                                const SizedBox(height: 8),
+                                _buildDetailRow('Quantity', 'x$quantity'),
+                              ],
+                            ],
                           ),
-                        if (_isValidValue(card['name']))
-                          _buildDetailRow('Name', card['name']),
-                        if (_isValidValue(_getSetName(card['set'])))
-                          _buildDetailRow('Set', _getSetName(card['set'])),
-                        if (_isValidValue(card['rarity']))
-                          _buildDetailRow('Rarity', card['rarity']),
-                        if (_isValidValue(price))
-                          _buildDetailRow('Price', price),
-                        _buildDetailRow('Quantity', 'x$quantity'),
-                      ],
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
-                    ),
-                  ],
-                ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Close'),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
               );
             }
 
@@ -260,87 +366,99 @@ class _CollectionScreenState extends State<CollectionScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          SizedBox(height: 4),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  'x$quantity',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
+                          Text(
+                            _getGradeLabel(card['gradingCompany'], card['grade']),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.grey[500],
+                              fontStyle: FontStyle.italic,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (card['gradingCompany'] == null) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.primary,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    'x$quantity',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Row(
-                                children: [
-                                  SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: IconButton(
-                                      padding: EdgeInsets.zero,
-                                      icon: const Icon(Icons.remove, size: 14),
-                                      onPressed: quantity > 1
-                                          ? () async {
-                                              try {
-                                                await _firestoreService.updateCardQuantity(cardId, quantity - 1);
-                                              } catch (e) {
-                                                if (mounted) {
-                                                  ScaffoldMessenger.of(context).showSnackBar(
-                                                    SnackBar(
-                                                      content: Text('Error updating quantity: $e'),
-                                                      backgroundColor: Colors.red,
-                                                    ),
-                                                  );
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        icon: const Icon(Icons.remove, size: 14),
+                                        onPressed: quantity > 1
+                                            ? () async {
+                                                try {
+                                                  await _firestoreService.updateCardQuantity(cardId, quantity - 1);
+                                                } catch (e) {
+                                                  if (mounted) {
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text('Error updating quantity: $e'),
+                                                        backgroundColor: Colors.red,
+                                                      ),
+                                                    );
+                                                  }
                                                 }
                                               }
+                                            : null,
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.grey[300],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        icon: const Icon(Icons.add, size: 14),
+                                        onPressed: () async {
+                                          try {
+                                            await _firestoreService.updateCardQuantity(cardId, quantity + 1);
+                                          } catch (e) {
+                                            if (mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                SnackBar(
+                                                  content: Text('Error updating quantity: $e'),
+                                                  backgroundColor: Colors.red,
+                                                ),
+                                              );
                                             }
-                                          : null,
-                                      style: IconButton.styleFrom(
-                                        backgroundColor: Colors.grey[300],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: IconButton(
-                                      padding: EdgeInsets.zero,
-                                      icon: const Icon(Icons.add, size: 14),
-                                      onPressed: () async {
-                                        try {
-                                          await _firestoreService.updateCardQuantity(cardId, quantity + 1);
-                                        } catch (e) {
-                                          if (mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(
-                                                content: Text('Error updating quantity: $e'),
-                                                backgroundColor: Colors.red,
-                                              ),
-                                            );
                                           }
-                                        }
-                                      },
-                                      style: IconButton.styleFrom(
-                                        backgroundColor: Colors.grey[300],
+                                        },
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.grey[300],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -374,6 +492,11 @@ class _CollectionScreenState extends State<CollectionScreen> {
     if (value == null || value.isEmpty) return false;
     final invalid = ['n/a', 'unavailable', 'unknown', 'not available'];
     return !invalid.contains(value.toLowerCase());
+  }
+
+  String _getGradeLabel(dynamic gradingCompany, dynamic grade) {
+    if (gradingCompany == null || grade == null) return 'Raw';
+    return '${gradingCompany.toString().toUpperCase()} $grade';
   }
 
   String _getSetName(dynamic setField) {
