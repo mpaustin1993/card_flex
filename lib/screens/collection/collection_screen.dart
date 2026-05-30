@@ -72,7 +72,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
           padding: const EdgeInsets.all(16),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            childAspectRatio: 0.58,
+            childAspectRatio: 0.60,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
           ),
@@ -81,6 +81,9 @@ class _CollectionScreenState extends State<CollectionScreen> {
             final card = cards[index].data() as Map<String, dynamic>;
             final cardId = cards[index].id;
             final quantity = card['quantity'] ?? 1;
+            final gradingCompany = card['gradingCompany'] as String?;
+            final grade = card['grade'] as String?;
+            final isGraded = gradingCompany != null && grade != null;
 
             Future<void> _deleteCard() async {
               final confirm = await showDialog<bool>(
@@ -142,6 +145,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
                 builder: (context) {
                   String? selectedCompany = card['gradingCompany'] as String?;
                   String? selectedGrade = card['grade'] as String?;
+                  int dialogQuantity = quantity;
 
                   return StatefulBuilder(
                     builder: (context, setDialogState) {
@@ -160,6 +164,23 @@ class _CollectionScreenState extends State<CollectionScreen> {
                       }
 
                       return AlertDialog(
+                        titlePadding: const EdgeInsets.fromLTRB(16, 12, 12, 0),
+                        title: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            GestureDetector(
+                              onTap: () => Navigator.pop(context),
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: Colors.grey.shade300,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.close, size: 14, color: Colors.black87),
+                              ),
+                            ),
+                          ],
+                        ),
                         content: SingleChildScrollView(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -268,17 +289,56 @@ class _CollectionScreenState extends State<CollectionScreen> {
                               ],
                               if (card['gradingCompany'] == null) ...[
                                 const SizedBox(height: 8),
-                                _buildDetailRow('Quantity', 'x$quantity'),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Quantity', style: TextStyle(fontWeight: FontWeight.bold)),
+                                    Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 30,
+                                          height: 30,
+                                          child: IconButton(
+                                            padding: EdgeInsets.zero,
+                                            icon: const Icon(Icons.remove, size: 16),
+                                            onPressed: dialogQuantity > 1
+                                                ? () async {
+                                                    setDialogState(() => dialogQuantity--);
+                                                    try {
+                                                      await _firestoreService.updateCardQuantity(cardId, dialogQuantity);
+                                                    } catch (_) {}
+                                                  }
+                                                : null,
+                                            style: IconButton.styleFrom(backgroundColor: Colors.grey[200]),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                                          child: Text('$dialogQuantity', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                        ),
+                                        SizedBox(
+                                          width: 30,
+                                          height: 30,
+                                          child: IconButton(
+                                            padding: EdgeInsets.zero,
+                                            icon: const Icon(Icons.add, size: 16),
+                                            onPressed: () async {
+                                              setDialogState(() => dialogQuantity++);
+                                              try {
+                                                await _firestoreService.updateCardQuantity(cardId, dialogQuantity);
+                                              } catch (_) {}
+                                            },
+                                            style: IconButton.styleFrom(backgroundColor: Colors.grey[200]),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ],
                             ],
                           ),
                         ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('Close'),
-                          ),
-                        ],
                       );
                     },
                   );
@@ -319,6 +379,27 @@ class _CollectionScreenState extends State<CollectionScreen> {
                                   )
                                 : const Icon(Icons.image_not_supported),
                           ),
+                          // Bottom-left quantity badge for raw cards with qty > 1
+                          if (!isGraded && quantity > 1)
+                            Positioned(
+                              bottom: 6,
+                              left: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.black54,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '×$quantity',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
                           // Top-right delete button overlay
                           Positioned(
                             top: 6,
@@ -343,12 +424,15 @@ class _CollectionScreenState extends State<CollectionScreen> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8.0, 4.0, 8.0, 8.0),
+                      padding: const EdgeInsets.fromLTRB(8.0, 0.0, 8.0, 6.0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             card['name'] ?? 'Unknown',
+                            textHeightBehavior: const TextHeightBehavior(
+                              applyHeightToFirstAscent: false,
+                            ),
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
@@ -366,99 +450,64 @@ class _CollectionScreenState extends State<CollectionScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          Text(
-                            _getGradeLabel(card['gradingCompany'], card['grade']),
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: Colors.grey[500],
-                              fontStyle: FontStyle.italic,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (card['gradingCompany'] == null) ...[
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context).colorScheme.primary,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    'x$quantity',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                Row(
+                          FutureBuilder<String>(
+                            future: PriceCache.instance.getPrice(cardId, _cardmarketClient),
+                            builder: (context, snapshot) {
+                              final gradeLabel = _getGradeLabel(gradingCompany, grade);
+                              String priceStr = '';
+                              if (snapshot.connectionState == ConnectionState.done &&
+                                  snapshot.hasData) {
+                                final rawPrice = snapshot.data!;
+                                if (rawPrice != 'Unavailable' && rawPrice != 'N/A') {
+                                  if (isGraded) {
+                                    final gradedPrices = PriceCache.instance.getGradedPrices(cardId);
+                                    final gradedEntry = gradedPrices[gradingCompany]?[grade];
+                                    priceStr = gradedEntry != null
+                                        ? CardmarketPriceExtractor.formatGradePrice(gradedEntry)
+                                        : rawPrice;
+                                  } else {
+                                    priceStr = rawPrice;
+                                  }
+                                }
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    SizedBox(
-                                      width: 24,
-                                      height: 24,
-                                      child: IconButton(
-                                        padding: EdgeInsets.zero,
-                                        icon: const Icon(Icons.remove, size: 14),
-                                        onPressed: quantity > 1
-                                            ? () async {
-                                                try {
-                                                  await _firestoreService.updateCardQuantity(cardId, quantity - 1);
-                                                } catch (e) {
-                                                  if (mounted) {
-                                                    ScaffoldMessenger.of(context).showSnackBar(
-                                                      SnackBar(
-                                                        content: Text('Error updating quantity: $e'),
-                                                        backgroundColor: Colors.red,
-                                                      ),
-                                                    );
-                                                  }
-                                                }
-                                              }
-                                            : null,
-                                        style: IconButton.styleFrom(
-                                          backgroundColor: Colors.grey[300],
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: isGraded
+                                            ? Theme.of(context).colorScheme.primaryContainer
+                                            : Colors.grey.shade200,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        gradeLabel,
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w600,
+                                          color: isGraded
+                                              ? Theme.of(context).colorScheme.onPrimaryContainer
+                                              : Colors.grey[600],
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 2),
-                                    SizedBox(
-                                      width: 24,
-                                      height: 24,
-                                      child: IconButton(
-                                        padding: EdgeInsets.zero,
-                                        icon: const Icon(Icons.add, size: 14),
-                                        onPressed: () async {
-                                          try {
-                                            await _firestoreService.updateCardQuantity(cardId, quantity + 1);
-                                          } catch (e) {
-                                            if (mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  content: Text('Error updating quantity: $e'),
-                                                  backgroundColor: Colors.red,
-                                                ),
-                                              );
-                                            }
-                                          }
-                                        },
-                                        style: IconButton.styleFrom(
-                                          backgroundColor: Colors.grey[300],
+                                    if (priceStr.isNotEmpty)
+                                      Text(
+                                        priceStr,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: Theme.of(context).colorScheme.primary,
                                         ),
                                       ),
-                                    ),
                                   ],
                                 ),
-                              ],
-                            ),
-                          ],
+                              );
+                            },
+                          ),
                         ],
                       ),
                     ),
