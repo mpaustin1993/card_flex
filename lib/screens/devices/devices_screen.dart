@@ -142,7 +142,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
         final data = snap.data!.data() as Map<String, dynamic>?;
         final title = (data?['name'] ?? cardId) as String;
         final setName = (data?['set'] ?? '') as String;
-        return Text(setName.isNotEmpty ? '$title — $setName' : title);
+        final company = data?['gradingCompany'] as String?;
+        final grade = data?['grade'] as String?;
+        final gradingLabel = (company != null && grade != null) ? '${company.toUpperCase()} $grade' : 'Raw';
+        return Text(setName.isNotEmpty ? '$title · $setName · $gradingLabel' : '$title · $gradingLabel');
       },
     );
   }
