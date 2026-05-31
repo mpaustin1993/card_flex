@@ -10,7 +10,7 @@ import 'package:card_flex/services/logger.dart' as app_logger;
 import 'package:card_flex/widgets/card_price_tile.dart';
 
 class DevicesScreen extends StatefulWidget {
-  const DevicesScreen({Key? key, this.cardmarketClient}) : super(key: key);
+  const DevicesScreen({super.key, this.cardmarketClient});
 
   final CardmarketClient? cardmarketClient;
 
@@ -139,27 +139,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
         return Text(setName.isNotEmpty ? '$title · $setName · $gradingLabel' : '$title · $gradingLabel');
       },
     );
-  }
-
-  Future<void> _connectDevice(String id, String name) async {
-    try {
-      _bleService.registerDeviceName(id, name);
-      final sub = _bleService.connect(id).listen((state) {
-        if (!mounted) return;
-        // UI reacts to connection state changes via _connectedDeviceIds stream
-      });
-      _connectionSubs.add(sub);
-    } catch (e) {
-      _showError('Connect failed: $e');
-    }
-  }
-
-  Future<void> _disconnectDevice(String id, String name) async {
-    try {
-      await _bleService.disconnect(id);
-    } catch (e) {
-      _showError('Disconnect failed: $e');
-    }
   }
 
   Future<void> _resendCardToDevice(String deviceId, String cardDocId) async {
@@ -347,7 +326,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             final baseCardId = (data['cardId'] as String?) ?? cardId;
                             final gradingCompany = data['gradingCompany'] as String?;
                             final grade = data['grade'] as String?;
-                            final isGraded = gradingCompany != null && grade != null;
                             final isSelected = selected == cardId;
 
                             return GestureDetector(
@@ -573,7 +551,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                 if (connected && hasCard)
                                   IconButton(
                                     icon: const Icon(Icons.refresh),
-                                    onPressed: () => _resendCardToDevice(id, card!),
+                                    onPressed: () => _resendCardToDevice(id, card),
                                     tooltip: 'Refresh card on device',
                                   ),
                                 IconButton(
@@ -585,7 +563,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             ),
                           ),
                         );
-                      }).toList(),
+                      }),
                     ],
                   ),
           ),
