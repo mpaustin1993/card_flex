@@ -482,132 +482,131 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                         const SizedBox(height: 6),
 
                         // Cardmarket-provided metadata (rarity + USD market price)
-                        if (_scannedCard!['cardmarketCards'] != null || _scannedCard!['multipleCandidates'] == true) ...[
-                          (() {
-                            try {
-                              Map<String, dynamic>? first;
-                              if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) {
-                                final list = _scannedCard!['candidates'] as List;
-                                final idx = _selectedCandidateIndex ?? 0;
-                                if (idx < list.length) first = Map<String, dynamic>.from(list[idx]);
-                              }
-                              first ??= CardmarketResponseParser.extractFirstCard(_scannedCard!['cardmarketCards']);
-                              final rarity = first != null ? (first['rarity']?.toString() ?? '') : '';
-                              // Extract series and expansion names
-                              String? seriesName;
-                              String? expansionName;
+                        if (_scannedCard!['cardmarketCards'] != null || _scannedCard!['multipleCandidates'] == true)
+                          StatefulBuilder(
+                            builder: (context, setGradingState) {
                               try {
-                                seriesName = first?['episode']?['series']?['name'] as String?;
-                                seriesName ??= first?['series']?['name'] as String?;
-                                expansionName = first?['episode']?['name'] as String?;
-                                expansionName ??= first?['set']?['name'] as String?;
-                              } catch (_) {
-                                seriesName = null;
-                                expansionName = null;
-                              }
+                                Map<String, dynamic>? first;
+                                if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) {
+                                  final list = _scannedCard!['candidates'] as List;
+                                  final idx = _selectedCandidateIndex ?? 0;
+                                  if (idx < list.length) first = Map<String, dynamic>.from(list[idx]);
+                                }
+                                first ??= CardmarketResponseParser.extractFirstCard(_scannedCard!['cardmarketCards']);
+                                final rarity = first != null ? (first['rarity']?.toString() ?? '') : '';
+                                String? seriesName;
+                                String? expansionName;
+                                try {
+                                  seriesName = first?['episode']?['series']?['name'] as String?;
+                                  seriesName ??= first?['series']?['name'] as String?;
+                                  expansionName = first?['episode']?['name'] as String?;
+                                  expansionName ??= first?['set']?['name'] as String?;
+                                } catch (_) {
+                                  seriesName = null;
+                                  expansionName = null;
+                                }
 
-                              final rawPrice = CardmarketPriceExtractor.extractUsdPrice(first);
-                              final gradedPrices = CardmarketPriceExtractor.extractGradedPrices(first);
+                                final rawPrice = CardmarketPriceExtractor.extractUsdPrice(first);
+                                final gradedPrices = CardmarketPriceExtractor.extractGradedPrices(first);
 
-                              // Resolve the price line: graded if a grade is selected, otherwise raw.
-                              final String displayPrice;
-                              final String displayLabel;
-                              if (_selectedGradingCompany != null &&
-                                  _selectedGrade != null &&
-                                  (gradedPrices[_selectedGradingCompany]?.containsKey(_selectedGrade) ?? false)) {
-                                displayPrice = CardmarketPriceExtractor.formatGradePrice(
-                                  gradedPrices[_selectedGradingCompany]![_selectedGrade]!,
-                                );
-                                displayLabel = '${_selectedGradingCompany!.toUpperCase()} $_selectedGrade';
-                              } else {
-                                displayPrice = rawPrice;
-                                displayLabel = 'Raw';
-                              }
+                                final String displayPrice;
+                                final String displayLabel;
+                                if (_selectedGradingCompany != null &&
+                                    _selectedGrade != null &&
+                                    (gradedPrices[_selectedGradingCompany]?.containsKey(_selectedGrade) ?? false)) {
+                                  displayPrice = CardmarketPriceExtractor.formatGradePrice(
+                                    gradedPrices[_selectedGradingCompany]![_selectedGrade]!,
+                                  );
+                                  displayLabel = '${_selectedGradingCompany!.toUpperCase()} $_selectedGrade';
+                                } else {
+                                  displayPrice = rawPrice;
+                                  displayLabel = 'Raw';
+                                }
 
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (seriesName != null && seriesName.isNotEmpty)
-                                    Text(seriesName, style: TextStyle(color: Colors.grey[800], fontWeight: FontWeight.w600)),
-                                  if (expansionName != null && expansionName.isNotEmpty)
-                                    Text(expansionName, style: TextStyle(color: Colors.grey[600])),
-                                  if (rarity.isNotEmpty)
-                                    Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[600])),
-                                  if (displayPrice != 'Unavailable')
-                                    Text('Market Price: $displayPrice ($displayLabel)', style: TextStyle(color: Colors.grey[600])),
-                                  if (gradedPrices.isNotEmpty) ...[
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      children: [
-                                        const Text(
-                                          'Grading Company',
-                                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                        ),
-                                        const Spacer(),
-                                        if (_selectedGradingCompany != null)
-                                          GestureDetector(
-                                            onTap: () => setState(() {
-                                              _selectedGradingCompany = null;
-                                              _selectedGrade = null;
-                                            }),
-                                            child: Container(
-                                              padding: const EdgeInsets.all(3),
-                                              decoration: BoxDecoration(
-                                                color: Colors.grey.shade300,
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Icon(Icons.close, size: 14, color: Colors.black87),
-                                            ),
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (seriesName != null && seriesName.isNotEmpty)
+                                      Text(seriesName, style: TextStyle(color: Colors.grey[800], fontWeight: FontWeight.w600)),
+                                    if (expansionName != null && expansionName.isNotEmpty)
+                                      Text(expansionName, style: TextStyle(color: Colors.grey[600])),
+                                    if (rarity.isNotEmpty)
+                                      Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[600])),
+                                    if (displayPrice != 'Unavailable')
+                                      Text('Market Price: $displayPrice ($displayLabel)', style: TextStyle(color: Colors.grey[600])),
+                                    if (gradedPrices.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          const Text(
+                                            'Grading Company',
+                                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                                           ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    DropdownButton<String>(
-                                      value: _selectedGradingCompany,
-                                      hint: const Text('Select company', style: TextStyle(fontSize: 13)),
-                                      isExpanded: true,
-                                      isDense: true,
-                                      items: gradedPrices.keys.map((company) {
-                                        return DropdownMenuItem(
-                                          value: company,
-                                          child: Text(company.toUpperCase(), style: const TextStyle(fontSize: 13)),
-                                        );
-                                      }).toList(),
-                                      onChanged: (company) => setState(() {
-                                        _selectedGradingCompany = company;
-                                        _selectedGrade = null;
-                                      }),
-                                    ),
-                                    if (_selectedGradingCompany != null && gradedPrices.containsKey(_selectedGradingCompany)) ...[
-                                      const SizedBox(height: 6),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        children: gradedPrices[_selectedGradingCompany]!.entries.map((e) {
-                                          final selected = _selectedGrade == e.key;
-                                          return ChoiceChip(
-                                            label: Text(e.key),
-                                            selected: selected,
-                                            selectedColor: Theme.of(context).colorScheme.primaryContainer,
-                                            onSelected: (_) => setState(() {
-                                              _selectedGrade = selected ? null : e.key;
-                                            }),
-                                            labelStyle: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                                          const Spacer(),
+                                          if (_selectedGradingCompany != null)
+                                            GestureDetector(
+                                              onTap: () => setGradingState(() {
+                                                _selectedGradingCompany = null;
+                                                _selectedGrade = null;
+                                              }),
+                                              child: Container(
+                                                padding: const EdgeInsets.all(3),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.grey.shade300,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: const Icon(Icons.close, size: 14, color: Colors.black87),
+                                              ),
                                             ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      DropdownButton<String>(
+                                        value: _selectedGradingCompany,
+                                        hint: const Text('Select company', style: TextStyle(fontSize: 13)),
+                                        isExpanded: true,
+                                        isDense: true,
+                                        items: gradedPrices.keys.map((company) {
+                                          return DropdownMenuItem(
+                                            value: company,
+                                            child: Text(company.toUpperCase(), style: const TextStyle(fontSize: 13)),
                                           );
                                         }).toList(),
+                                        onChanged: (company) => setGradingState(() {
+                                          _selectedGradingCompany = company;
+                                          _selectedGrade = null;
+                                        }),
                                       ),
+                                      if (_selectedGradingCompany != null && gradedPrices.containsKey(_selectedGradingCompany)) ...[
+                                        const SizedBox(height: 6),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: gradedPrices[_selectedGradingCompany]!.entries.map((e) {
+                                            final selected = _selectedGrade == e.key;
+                                            return ChoiceChip(
+                                              label: Text(e.key),
+                                              selected: selected,
+                                              selectedColor: Theme.of(context).colorScheme.primaryContainer,
+                                              onSelected: (_) => setGradingState(() {
+                                                _selectedGrade = selected ? null : e.key;
+                                              }),
+                                              labelStyle: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                                              ),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ],
                                     ],
                                   ],
-                                ],
-                              );
-                            } catch (_) {
-                              return const SizedBox.shrink();
-                            }
-                          })(),
-                        ],
+                                );
+                              } catch (_) {
+                                return const SizedBox.shrink();
+                              }
+                            },
+                          ),
                         // If multiple candidates available, show a horizontal selector
                         if (_scannedCard!['multipleCandidates'] == true && _scannedCard!['candidates'] is List) ...[
                           const SizedBox(height: 12),
