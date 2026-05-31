@@ -175,8 +175,8 @@ class _SignUpState extends State<SignUp> {
                         children: [
                           const Icon(
                             Icons.catching_pokemon,
-                            size: 80,
-                            color: Color(0xFFCC0000),
+                            size: 100,
+                            color: Colors.red,
                           ),
                           const SizedBox(height: 16),
                           Text(

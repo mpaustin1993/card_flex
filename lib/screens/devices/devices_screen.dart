@@ -217,7 +217,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Later'),
           ),
-          ElevatedButton(
+          TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Assign Card'),
           ),

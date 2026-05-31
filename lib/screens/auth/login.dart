@@ -191,8 +191,8 @@ class _LoginState extends State<Login> {
                         children: [
                         const Icon(
                           Icons.catching_pokemon,
-                          size: 80,
-                          color: Color(0xFFCC0000),
+                          size: 100,
+                          color: Colors.red,
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -287,8 +287,37 @@ class _LoginState extends State<Login> {
                         ),
                         const SizedBox(height: 16),
                         TextButton(
-                          onPressed: () {
-                            // TODO: Implement forgot password
+                          onPressed: () async {
+                            final email = _emailController.text.trim();
+                            if (email.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Enter your email address first.'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+                            try {
+                              await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Password reset email sent to $email.'),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                              }
+                            } on FirebaseAuthException catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(e.message ?? 'Failed to send reset email.'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
                           },
                           child: Text(
                             'Forgot Password?',

@@ -137,8 +137,8 @@ class _EmailVerificationState extends State<EmailVerification> {
                       children: [
                         const Icon(
                           Icons.mark_email_unread,
-                          size: 80,
-                          color: Color(0xFFFFCB05),
+                          size: 100,
+                          color: Colors.amber,
                         ),
                         const SizedBox(height: 24),
                         Text(
