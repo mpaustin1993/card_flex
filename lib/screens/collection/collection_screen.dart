@@ -20,6 +20,7 @@ class CollectionScreen extends StatefulWidget {
 class _CollectionScreenState extends State<CollectionScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   CardmarketClient? get _cardmarketClient => widget.cardmarketClient;
+  final Set<String> _prefetchedIds = {};
 
   @override
   Widget build(BuildContext context) {
@@ -36,15 +37,18 @@ class _CollectionScreenState extends State<CollectionScreen> {
 
         final cards = snapshot.data?.docs ?? [];
 
-        // Prefetch prices for visible cards in background
-        try {
-          final ids = cards.map((d) {
-            final data = d.data() as Map<String, dynamic>;
-            return (data['cardId'] as String?) ?? d.id;
-          }).toList();
-          PriceCache.instance.prefetch(ids, _cardmarketClient);
-        } catch (e, st) {
-          Logger.debug('Prefetch failed: $e\n$st');
+        // Prefetch prices only for cards not yet fetched this session.
+        final newIds = cards
+            .map((d) => (d.data() as Map<String, dynamic>)['cardId'] as String? ?? d.id)
+            .where((id) => !_prefetchedIds.contains(id))
+            .toList();
+        if (newIds.isNotEmpty) {
+          _prefetchedIds.addAll(newIds);
+          try {
+            PriceCache.instance.prefetch(newIds, _cardmarketClient);
+          } catch (e, st) {
+            Logger.debug('Prefetch failed: $e\n$st');
+          }
         }
 
         if (cards.isEmpty) {

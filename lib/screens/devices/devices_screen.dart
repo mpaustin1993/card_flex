@@ -232,6 +232,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 
   Future<String?> _showCardPicker(String deviceId, String deviceName, String? currentCardId) async {
+    // Memoize sort — only re-sort when Firestore emits a new snapshot, not on UI rebuilds.
+    QuerySnapshot? lastSnap;
+    List<QueryDocumentSnapshot> currentDocs = [];
+
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -245,19 +249,20 @@ class _DevicesScreenState extends State<DevicesScreen> {
               builder: (c, snap) {
                 if (snap.hasError) return Center(child: Text('Failed to load cards: ${snap.error}'));
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-                
-                final docs = snap.data!.docs;
-                // Sort by most recently added (lastAdded or addedAt)
-                final sortedDocs = docs.toList()..sort((a, b) {
-                  final aData = a.data() as Map<String, dynamic>;
-                  final bData = b.data() as Map<String, dynamic>;
-                  final aTime = (aData['lastAdded'] ?? aData['addedAt']) as Timestamp?;
-                  final bTime = (bData['lastAdded'] ?? bData['addedAt']) as Timestamp?;
-                  if (aTime == null && bTime == null) return 0;
-                  if (aTime == null) return 1;
-                  if (bTime == null) return -1;
-                  return bTime.compareTo(aTime);
-                });
+
+                if (!identical(lastSnap, snap.data)) {
+                  lastSnap = snap.data;
+                  currentDocs = snap.data!.docs.toList()..sort((a, b) {
+                    final aData = a.data() as Map<String, dynamic>;
+                    final bData = b.data() as Map<String, dynamic>;
+                    final aTime = (aData['lastAdded'] ?? aData['addedAt']) as Timestamp?;
+                    final bTime = (bData['lastAdded'] ?? bData['addedAt']) as Timestamp?;
+                    if (aTime == null && bTime == null) return 0;
+                    if (aTime == null) return 1;
+                    if (bTime == null) return -1;
+                    return bTime.compareTo(aTime);
+                  });
+                }
 
                 return Column(
                   mainAxisSize: MainAxisSize.max,
@@ -291,7 +296,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     ),
                     const Divider(height: 1),
                     Expanded(
-                      child: sortedDocs.isEmpty
+                      child: currentDocs.isEmpty
                       ? const Center(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -318,9 +323,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             crossAxisSpacing: 16,
                             mainAxisSpacing: 16,
                           ),
-                          itemCount: sortedDocs.length,
+                          itemCount: currentDocs.length,
                           itemBuilder: (context, index) {
-                            final d = sortedDocs[index];
+                            final d = currentDocs[index];
                             final data = d.data() as Map<String, dynamic>;
                             final cardId = d.id;
                             final baseCardId = (data['cardId'] as String?) ?? cardId;
