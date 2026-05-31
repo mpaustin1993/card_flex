@@ -384,15 +384,15 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                         ],
                         if (_scannedCard!['releaseYear'] != null) ...[
                           Text('Year: ${_scannedCard!['releaseYear']}',
-                              style: TextStyle(color: Colors.grey[700])),
+                              style: TextStyle(color: Colors.grey[600])),
                         ],
                         if (_scannedCard!['illustrator'] != null) ...[
                           Text('Illustrator: ${_scannedCard!['illustrator']}',
-                              style: TextStyle(color: Colors.grey[700])),
+                              style: TextStyle(color: Colors.grey[600])),
                         ],
                         if (_scannedCard!['expansionAmount'] != null) ...[
                           Text('Set size: ${_scannedCard!['expansionAmount']} cards',
-                              style: TextStyle(color: Colors.grey[700])),
+                              style: TextStyle(color: Colors.grey[600])),
                         ],
                       ],
                     ),
@@ -530,11 +530,11 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
                                   if (seriesName != null && seriesName.isNotEmpty)
                                     Text(seriesName, style: TextStyle(color: Colors.grey[800], fontWeight: FontWeight.w600)),
                                   if (expansionName != null && expansionName.isNotEmpty)
-                                    Text(expansionName, style: TextStyle(color: Colors.grey[700])),
+                                    Text(expansionName, style: TextStyle(color: Colors.grey[600])),
                                   if (rarity.isNotEmpty)
-                                    Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[700])),
+                                    Text('Rarity: $rarity', style: TextStyle(color: Colors.grey[600])),
                                   if (displayPrice != 'Unavailable')
-                                    Text('Market Price: $displayPrice ($displayLabel)', style: TextStyle(color: Colors.grey[700])),
+                                    Text('Market Price: $displayPrice ($displayLabel)', style: TextStyle(color: Colors.grey[600])),
                                   if (gradedPrices.isNotEmpty) ...[
                                     const SizedBox(height: 10),
                                     Row(
