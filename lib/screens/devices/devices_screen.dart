@@ -6,9 +6,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:card_flex/services/firestore_service.dart';
 import 'package:card_flex/services/cardmarket_client.dart';
-import 'package:card_flex/services/cardmarket_price_extractor.dart';
-import 'package:card_flex/services/price_cache.dart';
 import 'package:card_flex/services/logger.dart' as app_logger;
+import 'package:card_flex/widgets/card_price_tile.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({Key? key, this.cardmarketClient}) : super(key: key);
@@ -68,7 +67,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
           if (connectedCard != null && connectedCard.isNotEmpty) {
             try {
               _bleService.setConnectedCard(deviceId, connectedCard);
-            } catch (_) {}
+            } catch (e) {
+              app_logger.Logger.error('Failed to restore connected card for $deviceId: $e');
+            }
           }
         }
 
@@ -251,7 +252,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
         _bleService.setConnectedCard(id, cardId);
         try {
           await _firestore.saveConnectedCardForDevice(id, cardId);
-        } catch (_) {}
+        } catch (e) {
+          app_logger.Logger.error('Failed to persist connected card for $id: $e');
+        }
         try {
           final docData = doc.data() as Map<String, dynamic>;
           final baseCardId = (docData['cardId'] as String?) ?? cardId;
@@ -458,63 +461,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
-                                          FutureBuilder<String>(
-                                            future: PriceCache.instance.getPrice(baseCardId, _cardmarketClient),
-                                            builder: (context, snapshot) {
-                                              final gradeLabel = _getGradeLabel(gradingCompany, grade);
-                                              String priceStr = '';
-                                              if (snapshot.connectionState == ConnectionState.done &&
-                                                  snapshot.hasData) {
-                                                final rawPrice = snapshot.data!;
-                                                if (rawPrice != 'Unavailable' && rawPrice != 'N/A') {
-                                                  if (isGraded) {
-                                                    final gradedPrices = PriceCache.instance.getGradedPrices(baseCardId);
-                                                    final gradedEntry = gradedPrices[gradingCompany]?[grade];
-                                                    priceStr = gradedEntry != null
-                                                        ? CardmarketPriceExtractor.formatGradePrice(gradedEntry)
-                                                        : rawPrice;
-                                                  } else {
-                                                    priceStr = rawPrice;
-                                                  }
-                                                }
-                                              }
-                                              return Padding(
-                                                padding: const EdgeInsets.only(top: 2),
-                                                child: Row(
-                                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                                  children: [
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                                      decoration: BoxDecoration(
-                                                        color: isGraded
-                                                            ? Theme.of(context).colorScheme.primaryContainer
-                                                            : Colors.grey.shade200,
-                                                        borderRadius: BorderRadius.circular(4),
-                                                      ),
-                                                      child: Text(
-                                                        gradeLabel,
-                                                        style: TextStyle(
-                                                          fontSize: 9,
-                                                          fontWeight: FontWeight.w600,
-                                                          color: isGraded
-                                                              ? Theme.of(context).colorScheme.onPrimaryContainer
-                                                              : Colors.grey[600],
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    if (priceStr.isNotEmpty)
-                                                      Text(
-                                                        priceStr,
-                                                        style: TextStyle(
-                                                          fontSize: 10,
-                                                          fontWeight: FontWeight.w600,
-                                                          color: Theme.of(context).colorScheme.primary,
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              );
-                                            },
+                                          CardPriceTile(
+                                            baseCardId: baseCardId,
+                                            gradingCompany: gradingCompany,
+                                            grade: grade,
+                                            cardmarketClient: _cardmarketClient,
                                           ),
                                         ],
                                       ),
@@ -545,10 +496,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
     return 'Unknown';
   }
 
-  String _getGradeLabel(dynamic gradingCompany, dynamic grade) {
-    if (gradingCompany == null || grade == null) return 'Raw';
-    return '${gradingCompany.toString().toUpperCase()} $grade';
-  }
 
 
 

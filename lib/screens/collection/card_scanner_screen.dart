@@ -114,8 +114,6 @@ class _CardScannerScreenState extends State<CardScannerScreen> {
       HapticFeedback.heavyImpact();
       setState(() {
         _isProcessing = false;
-      });
-      setState(() {
         _selectedImage = null;
         _scannedCard = null;
       });
