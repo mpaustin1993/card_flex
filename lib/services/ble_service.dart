@@ -51,10 +51,10 @@ class BleService {
   Stream<DiscoveredDevice> scanForAllDevices() => scanForDevices(withServices: []);
 
   // Name prefix used by Flex Box firmware advertisements
-  static const String _flexBoxNamePrefix = 'CARD FLEX';
+  static const String _flexBoxNamePrefix = 'FLEX BOX';
 
   /// Scan only for Flex Box devices. This filters discovered devices by:
-  /// - device name starting with the `CARD FLEX` prefix (case-insensitive), OR
+  /// - device name starting with the `FLEX BOX` prefix (case-insensitive), OR
   /// - advertising the shared service UUID used by Flex Box devices.
   ///
   /// The scan itself may be service-filtered for efficiency; by default it
