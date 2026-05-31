@@ -31,6 +31,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   bool _hasAttemptedAutoReconnect = false;
   final Set<String> _promptedDevices = {};
+  final Map<String, Map<String, dynamic>> _cardCache = {};
 
   void _showError(String message) {
     if (!mounted) return;
@@ -68,6 +69,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
           }
         }
 
+        _prefetchCardData(snap.docs);
+
         // Attempt auto-reconnect once after initial load
         if (!_hasAttemptedAutoReconnect) {
           _hasAttemptedAutoReconnect = true;
@@ -76,6 +79,20 @@ class _DevicesScreenState extends State<DevicesScreen> {
       }, onError: (e) {
         _showError('Could not load saved devices: ${e.toString()}');
       });
+    }
+  }
+
+  Future<void> _prefetchCardData(List<QueryDocumentSnapshot> docs) async {
+    for (final d in docs) {
+      final data = d.data() as Map<String, dynamic>;
+      final cardId = data['connectedCardId'] as String?;
+      if (cardId == null || cardId.isEmpty || _cardCache.containsKey(cardId)) continue;
+      try {
+        final cardDoc = await _firestore.getCard(cardId);
+        if (cardDoc.exists && mounted) {
+          setState(() => _cardCache[cardId] = cardDoc.data() as Map<String, dynamic>);
+        }
+      } catch (_) {}
     }
   }
 
@@ -122,21 +139,31 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
-  /// Build a concise subtitle widget for lists showing card name and set.
+  Text _subtitleText(Map<String, dynamic> data, String fallbackId) {
+    final title = (data['name'] ?? fallbackId) as String;
+    final setName = (data['set'] ?? '') as String;
+    final company = data['gradingCompany'] as String?;
+    final grade = data['grade'] as String?;
+    final gradingLabel = (company != null && grade != null) ? '${company.toUpperCase()} $grade' : 'Raw';
+    return Text(setName.isNotEmpty ? '$title · $setName · $gradingLabel' : '$title · $gradingLabel');
+  }
+
   Widget _buildCardSubtitle(String? cardId) {
     if (cardId == null || cardId.isEmpty) return const Text('No connected card');
+
+    final cached = _cardCache[cardId];
+    if (cached != null) return _subtitleText(cached, cardId);
+
     return FutureBuilder<DocumentSnapshot>(
       future: _firestore.getCard(cardId),
       builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) return const Text('Loading card...');
+        if (snap.connectionState != ConnectionState.done) return const SizedBox.shrink();
         if (!snap.hasData || !snap.data!.exists) return const Text('Card not found');
-        final data = snap.data!.data() as Map<String, dynamic>?;
-        final title = (data?['name'] ?? cardId) as String;
-        final setName = (data?['set'] ?? '') as String;
-        final company = data?['gradingCompany'] as String?;
-        final grade = data?['grade'] as String?;
-        final gradingLabel = (company != null && grade != null) ? '${company.toUpperCase()} $grade' : 'Raw';
-        return Text(setName.isNotEmpty ? '$title · $setName · $gradingLabel' : '$title · $gradingLabel');
+        final data = snap.data!.data() as Map<String, dynamic>;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _cardCache[cardId] = data);
+        });
+        return _subtitleText(data, cardId);
       },
     );
   }
@@ -149,6 +176,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         return;
       }
       final data = doc.data() as Map<String, dynamic>;
+      _cardCache[cardDocId] = data;
       final baseCardId = (data['cardId'] as String?) ?? cardDocId;
       final company = (data['gradingCompany'] as String?) ?? 'raw';
       final grade = (data['grade'] as String?) ?? '';
@@ -210,6 +238,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
           return;
         }
 
+        final docData = doc.data() as Map<String, dynamic>;
+        _cardCache[cardId] = docData;
         _bleService.setConnectedCard(id, cardId);
         try {
           await _firestore.saveConnectedCardForDevice(id, cardId);
@@ -217,11 +247,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
           app_logger.Logger.error('Failed to persist connected card for $id: $e');
         }
         try {
-          final docData = doc.data() as Map<String, dynamic>;
-          final baseCardId = (docData['cardId'] as String?) ?? cardId;
-          final company = (docData['gradingCompany'] as String?) ?? 'raw';
-          final grade = (docData['grade'] as String?) ?? '';
-          await _bleService.sendCardId(id, baseCardId, company, grade);
+          await _bleService.sendCardId(
+            id,
+            (docData['cardId'] as String?) ?? cardId,
+            (docData['gradingCompany'] as String?) ?? 'raw',
+            (docData['grade'] as String?) ?? '',
+          );
         } catch (e) {
           _showError('Card updated locally, send failed');
         }

@@ -156,9 +156,13 @@ class _MyHomePageState extends State<MyHomePage> {
           ),
         ],
       ),
-      body: _selectedIndex == 0
-          ? DevicesScreen(cardmarketClient: _cardmarketClient)
-          : CollectionScreen(cardmarketClient: _cardmarketClient),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          DevicesScreen(cardmarketClient: _cardmarketClient),
+          CollectionScreen(cardmarketClient: _cardmarketClient),
+        ],
+      ),
       floatingActionButton: _selectedIndex == 1
           ? FloatingActionButton(
               onPressed: () {
