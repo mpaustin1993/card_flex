@@ -29,19 +29,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
   StreamSubscription<QuerySnapshot>? _pairedDevicesSub;
   final List<StreamSubscription> _connectionSubs = [];
 
-  String? _lastMessage;
-  Timer? _messageTimer;
   bool _hasAttemptedAutoReconnect = false;
-  final Set<String> _promptedDevices = {}; // Track devices we've already prompted for card assignment
+  final Set<String> _promptedDevices = {};
 
-  void _setMessage(String message) {
-    setState(() => _lastMessage = message);
-    _messageTimer?.cancel();
-    _messageTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) {
-        setState(() => _lastMessage = null);
-      }
-    });
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
   }
 
   @override
@@ -79,19 +74,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
           _autoReconnectToSavedDevices();
         }
       }, onError: (e) {
-        _setMessage('Could not load saved devices: ${e.toString()}');
+        _showError('Could not load saved devices: ${e.toString()}');
       });
     }
   }
 
   /// Automatically connect to saved devices
   Future<void> _autoReconnectToSavedDevices() async {
-    // Ensure BLE is ready
     final bleReady = await _bleService.ensureBleReady();
-    if (!bleReady) {
-      _setMessage('Auto-reconnect: Bluetooth not ready');
-      return;
-    }
+    if (!bleReady) return;
 
     // Connect to each saved device that isn't already connected
     for (final device in _pairedDevices) {
@@ -114,7 +105,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
         final sub = _bleService.connect(id).listen((state) {
           if (!mounted) return;
           if (state.connectionState == DeviceConnectionState.connected) {
-            _setMessage('Auto-connected to $name');
             // Prefer the Firestore-backed card; fall back to BleService memory.
             final card = persistedCard.isNotEmpty ? persistedCard : (_bleService.getConnectedCard(id) ?? '');
             if (!_promptedDevices.contains(id) && card.isEmpty) {
@@ -156,24 +146,19 @@ class _DevicesScreenState extends State<DevicesScreen> {
       _bleService.registerDeviceName(id, name);
       final sub = _bleService.connect(id).listen((state) {
         if (!mounted) return;
-        if (state.connectionState == DeviceConnectionState.connected) {
-          _setMessage('Connected to $name');
-        } else if (state.connectionState == DeviceConnectionState.disconnected) {
-          _setMessage('Disconnected from $name');
-        }
+        // UI reacts to connection state changes via _connectedDeviceIds stream
       });
       _connectionSubs.add(sub);
     } catch (e) {
-      if (mounted) _setMessage('Connect failed: $e');
+      _showError('Connect failed: $e');
     }
   }
 
   Future<void> _disconnectDevice(String id, String name) async {
     try {
       await _bleService.disconnect(id);
-      _setMessage('Disconnected $name');
     } catch (e) {
-      _setMessage('Disconnect failed: $e');
+      _showError('Disconnect failed: $e');
     }
   }
 
@@ -181,7 +166,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     try {
       final doc = await _firestore.getCard(cardDocId);
       if (!doc.exists) {
-        _setMessage('Card not found in your collection');
+        _showError('Card not found in your collection');
         return;
       }
       final data = doc.data() as Map<String, dynamic>;
@@ -189,9 +174,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
       final company = (data['gradingCompany'] as String?) ?? 'raw';
       final grade = (data['grade'] as String?) ?? '';
       await _bleService.sendCardId(deviceId, baseCardId, company, grade);
-      _setMessage('Card info sent to device');
     } catch (e) {
-      _setMessage('Failed to send card info: $e');
+      _showError('Failed to send card info: $e');
     }
   }
 
@@ -200,9 +184,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
       await _bleService.disconnect(id);
       await _firestore.removePairedDevice(id);
       _promptedDevices.remove(id);
-      _setMessage('Removed device $name');
     } catch (e) {
-      _setMessage('Failed to remove device: $e');
+      _showError('Failed to remove device: $e');
     }
   }
 
@@ -244,11 +227,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
         // Verify the card exists
         final doc = await _firestore.getCard(cardId);
         if (!doc.exists) {
-          if (mounted) _setMessage('Card not found in your collection');
+          _showError('Card not found in your collection');
           return;
         }
 
-        // Save and send to device
         _bleService.setConnectedCard(id, cardId);
         try {
           await _firestore.saveConnectedCardForDevice(id, cardId);
@@ -262,10 +244,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
           final grade = (docData['grade'] as String?) ?? '';
           await _bleService.sendCardId(id, baseCardId, company, grade);
         } catch (e) {
-          if (mounted) _setMessage('Card updated locally, send failed');
+          _showError('Card updated locally, send failed');
         }
       } catch (e) {
-        if (mounted) _setMessage('Failed to update card: $e');
+        _showError('Failed to update card: $e');
       }
     }
   }
@@ -501,7 +483,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
 
   @override
   void dispose() {
-    _messageTimer?.cancel();
     _connectedIdsSub?.cancel();
     _pairedDevicesSub?.cancel();
     for (final s in _connectionSubs) {
@@ -517,20 +498,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_lastMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: Text(
-                _lastMessage!,
-                style: TextStyle(
-                  color: _lastMessage!.contains('failed') || _lastMessage!.contains('Failed')
-                      ? Colors.red
-                      : Colors.green,
-                  fontSize: 12,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
           Expanded(
             child: _pairedDevices.isEmpty
                 ? const Center(
