@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:card_flex/services/firestore_service.dart';
 import 'package:card_flex/services/cardmarket_client.dart';
+import 'package:card_flex/services/cardmarket_price_extractor.dart';
 import 'package:card_flex/services/price_cache.dart';
 import 'package:card_flex/services/logger.dart' as app_logger;
 
@@ -324,7 +325,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           padding: const EdgeInsets.all(16),
                           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 2,
-                            childAspectRatio: 0.58,
+                            childAspectRatio: 0.60,
                             crossAxisSpacing: 16,
                             mainAxisSpacing: 16,
                           ),
@@ -333,7 +334,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             final d = sortedDocs[index];
                             final data = d.data() as Map<String, dynamic>;
                             final cardId = d.id;
-                            final quantity = data['quantity'] ?? 1;
+                            final baseCardId = (data['cardId'] as String?) ?? cardId;
+                            final gradingCompany = data['gradingCompany'] as String?;
+                            final grade = data['grade'] as String?;
+                            final isGraded = gradingCompany != null && grade != null;
                             final isSelected = selected == cardId;
 
                             return GestureDetector(
@@ -403,12 +407,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                       ),
                                     ),
                                     Padding(
-                                      padding: const EdgeInsets.fromLTRB(8.0, 4.0, 8.0, 8.0),
+                                      padding: const EdgeInsets.fromLTRB(8.0, 0.0, 8.0, 6.0),
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             data['name'] ?? 'Unknown',
+                                            textHeightBehavior: const TextHeightBehavior(
+                                              applyHeightToFirstAscent: false,
+                                            ),
                                             style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 12,
@@ -426,24 +433,63 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
-                                          const SizedBox(height: 4),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Theme.of(context).colorScheme.primary,
-                                              borderRadius: BorderRadius.circular(10),
-                                            ),
-                                            child: Text(
-                                              'x$quantity',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
+                                          FutureBuilder<String>(
+                                            future: PriceCache.instance.getPrice(baseCardId, _cardmarketClient),
+                                            builder: (context, snapshot) {
+                                              final gradeLabel = _getGradeLabel(gradingCompany, grade);
+                                              String priceStr = '';
+                                              if (snapshot.connectionState == ConnectionState.done &&
+                                                  snapshot.hasData) {
+                                                final rawPrice = snapshot.data!;
+                                                if (rawPrice != 'Unavailable' && rawPrice != 'N/A') {
+                                                  if (isGraded) {
+                                                    final gradedPrices = PriceCache.instance.getGradedPrices(baseCardId);
+                                                    final gradedEntry = gradedPrices[gradingCompany]?[grade];
+                                                    priceStr = gradedEntry != null
+                                                        ? CardmarketPriceExtractor.formatGradePrice(gradedEntry)
+                                                        : rawPrice;
+                                                  } else {
+                                                    priceStr = rawPrice;
+                                                  }
+                                                }
+                                              }
+                                              return Padding(
+                                                padding: const EdgeInsets.only(top: 2),
+                                                child: Row(
+                                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                  children: [
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: isGraded
+                                                            ? Theme.of(context).colorScheme.primaryContainer
+                                                            : Colors.grey.shade200,
+                                                        borderRadius: BorderRadius.circular(4),
+                                                      ),
+                                                      child: Text(
+                                                        gradeLabel,
+                                                        style: TextStyle(
+                                                          fontSize: 9,
+                                                          fontWeight: FontWeight.w600,
+                                                          color: isGraded
+                                                              ? Theme.of(context).colorScheme.onPrimaryContainer
+                                                              : Colors.grey[600],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (priceStr.isNotEmpty)
+                                                      Text(
+                                                        priceStr,
+                                                        style: TextStyle(
+                                                          fontSize: 10,
+                                                          fontWeight: FontWeight.w600,
+                                                          color: Theme.of(context).colorScheme.primary,
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              );
+                                            },
                                           ),
                                         ],
                                       ),
@@ -474,7 +520,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
     return 'Unknown';
   }
 
-  
+  String _getGradeLabel(dynamic gradingCompany, dynamic grade) {
+    if (gradingCompany == null || grade == null) return 'Raw';
+    return '${gradingCompany.toString().toUpperCase()} $grade';
+  }
+
+
 
   @override
   void dispose() {
