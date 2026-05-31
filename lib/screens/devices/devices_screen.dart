@@ -173,6 +173,24 @@ class _DevicesScreenState extends State<DevicesScreen> {
     }
   }
 
+  Future<void> _resendCardToDevice(String deviceId, String cardDocId) async {
+    try {
+      final doc = await _firestore.getCard(cardDocId);
+      if (!doc.exists) {
+        _setMessage('Card not found in your collection');
+        return;
+      }
+      final data = doc.data() as Map<String, dynamic>;
+      final baseCardId = (data['cardId'] as String?) ?? cardDocId;
+      final company = (data['gradingCompany'] as String?) ?? 'raw';
+      final grade = (data['grade'] as String?) ?? '';
+      await _bleService.sendCardId(deviceId, baseCardId, company, grade);
+      _setMessage('Card info sent to device');
+    } catch (e) {
+      _setMessage('Failed to send card info: $e');
+    }
+  }
+
   Future<void> _removeSavedDevice(String id, String name) async {
     try {
       await _bleService.disconnect(id);
@@ -232,7 +250,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
           await _firestore.saveConnectedCardForDevice(id, cardId);
         } catch (_) {}
         try {
-          await _bleService.sendCardId(id, cardId);
+          final docData = doc.data() as Map<String, dynamic>;
+          final baseCardId = (docData['cardId'] as String?) ?? cardId;
+          final company = (docData['gradingCompany'] as String?) ?? 'raw';
+          final grade = (docData['grade'] as String?) ?? '';
+          await _bleService.sendCardId(id, baseCardId, company, grade);
         } catch (e) {
           if (mounted) _setMessage('Card updated locally, send failed');
         }
@@ -631,6 +653,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                     ),
                                   ),
                                 if (connected && !hasCard) const SizedBox(width: 8),
+                                if (connected && hasCard)
+                                  IconButton(
+                                    icon: const Icon(Icons.refresh),
+                                    onPressed: () => _resendCardToDevice(id, card!),
+                                    tooltip: 'Refresh card on device',
+                                  ),
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline),
                                   onPressed: () => _removeSavedDevice(id, name),

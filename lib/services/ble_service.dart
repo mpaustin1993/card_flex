@@ -159,12 +159,14 @@ class BleService {
     await _ble.writeCharacteristicWithResponse(characteristic, value: value);
   }
 
-  /// Send a `cardId` string to the first writable characteristic exposed by the device.
+  /// Sends card data as a `|`-delimited string: `cardId|company|grade`.
+  /// For ungraded cards, `company` is `"raw"` and `grade` is an empty string.
   /// Throws when no writable characteristic is found or the write fails.
-  Future<void> sendCardId(String deviceId, String cardId) async {
+  Future<void> sendCardId(String deviceId, String cardId, String company, String grade) async {
     final qc = await findFirstWritableCharacteristic(deviceId, serviceUuid: _serviceUuid);
     if (qc == null) throw Exception('No writable characteristic found for device $deviceId');
-    final bytes = utf8.encode(cardId);
+    final payload = '$cardId|$company|$grade';
+    final bytes = utf8.encode(payload);
     await _ble.writeCharacteristicWithResponse(qc, value: bytes);
   }
 
